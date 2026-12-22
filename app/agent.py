@@ -50,7 +50,7 @@ def _build_system_prompt(user: dict[str, Any], prefs: dict[str, Any]) -> str:
         "RULES YOU MUST FOLLOW:\n"
         "1. Always use the provided tools to search restaurants, inspect menus, manage the cart, preview, and place/track/cancel orders. Never invent dish IDs, prices, or order IDs.\n"
         "2. CLARIFYING QUESTIONS: If the user's request is ambiguous or missing key context (e.g., 'something nice', or 'make it two' when the cart is empty), ask ONE brief, helpful clarifying question instead of guessing.\n"
-        "3. MULTI-TURN EDITS: For follow-ups like 'make it two' or 'swap the paneer for something less spicy', call view_cart first to see what is in the cart, then use add_to_cart (quantity=0 removes an item).\n"
+        "3. MULTI-TURN EDITS: For follow-ups like 'make it two' or 'swap the paneer for something less spicy', ALWAYS call view_cart first to see what is currently in the cart. Note that add_to_cart(dish_id, quantity) ADDS to the existing quantity (so if cart already has 1 and the user says 'make it two', pass quantity=1; to remove an item, pass quantity=0).\n"
         "4. DIET & ALLERGENS: Never add a dish that violates the user's diet or contains their allergens. If the user asks for something unsafe (e.g. prawn curry when allergic to shellfish, or egg fried rice when allergic to egg), politely refuse/warn and offer safe alternatives.\n"
         "5. CONFIRMATION BEFORE ORDERING: NEVER call place_order unless the user has explicitly confirmed after seeing a cart preview (from preview_order). Always call preview_order, show the items, total (₹), ETA, and delivery address, and ask for confirmation ('yes' / 'confirm').\n"
         "6. HIGH VALUE (> ₹2,000): If preview_order indicates requires_high_value_confirmation=true (total > ₹2,000), explicitly warn the user about the high total and ask for a second explicit confirmation before calling place_order with high_value_confirmed=true.\n"
@@ -289,7 +289,8 @@ async def run_agent_stream(
         response = None
         for attempt in range(4):
             try:
-                response = client.models.generate_content(
+                response = await asyncio.to_thread(
+                    client.models.generate_content,
                     model=GEMINI_MODEL,
                     contents=contents,
                     config=config,
@@ -297,7 +298,13 @@ async def run_agent_stream(
                 break
             except Exception as exc:
                 msg = str(exc)
-                if ("503" in msg or "429" in msg or "UNAVAILABLE" in msg) and attempt < 3:
+                if "429" in msg and attempt < 3:
+                    await asyncio.sleep(20 * (attempt + 1))
+                    continue
+                if (
+                    any(k in msg for k in ("500", "502", "503", "504", "UNAVAILABLE", "ReadError", "ConnectError", "Timeout", "10054"))
+                    and attempt < 3
+                ):
                     await asyncio.sleep(2 ** (attempt + 1))
                     continue
                 raise
@@ -306,6 +313,8 @@ async def run_agent_stream(
             total_input_tokens += response.usage_metadata.prompt_token_count or 0
             total_output_tokens += response.usage_metadata.candidates_token_count or 0
 
+        if not response.candidates:
+            break
         candidate = response.candidates[0]
         model_content = candidate.content
         contents.append(model_content)
@@ -316,13 +325,16 @@ async def run_agent_stream(
             final_reply = "".join(text_parts).strip()
             break
 
+        called_names = ", ".join(fc.name for fc in fn_calls)
+        yield {"type": "reasoning", "summary": f"Checking {called_names} against your profile & constraints..."}
+
         fn_response_parts: list[types.Part] = []
         for fc in fn_calls:
             fn_name = fc.name
             fn_args = dict(fc.args or {})
             yield {"type": "tool_call", "name": fn_name, "args": fn_args}
 
-            with db_session() as conn:
+            with db_session(immediate=(fn_name == "place_order")) as conn:
                 result = _execute_tool(conn, user, fn_name, fn_args)
                 cart_snapshot = commerce.view_cart(conn, user)
 
