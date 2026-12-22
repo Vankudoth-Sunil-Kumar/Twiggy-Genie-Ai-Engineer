@@ -14,6 +14,13 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 HIGH_VALUE_THRESHOLD_INR = 2000
 CONFIRMATION_TTL_SECONDS = 600  # 10 minutes
+TOKEN_TTL_SECONDS = int(os.environ.get("TOKEN_TTL_SECONDS", str(7 * 24 * 3600)))  # 7 days
+EVAL_RATE_LIMIT_PER_MIN = int(os.environ.get("EVAL_RATE_LIMIT_PER_MIN", "120"))
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get("ALLOWED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000").split(",")
+    if o.strip()
+]
 
 # Approximate city center coordinates for default user addresses
 CITY_COORDS: dict[str, tuple[float, float]] = {
