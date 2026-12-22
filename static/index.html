@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twiggy Genie — AI Food Ordering over MCP</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">TG</div>
+        <div>
+          <h1>Twiggy Genie</h1>
+          <span class="subtitle">AI Ordering Assistant &bull; Streamable HTTP MCP</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div id="user-badge" class="user-badge hidden">
+          <span id="badge-name"></span>
+          <span id="badge-meta" class="badge-meta"></span>
+        </div>
+        <button id="btn-mcp-info" class="btn btn-ghost" title="View MCP connection details">MCP Token</button>
+        <button id="btn-profile" class="btn btn-ghost hidden">Profile</button>
+        <button id="btn-auth" class="btn btn-primary">Sign In</button>
+        <button id="btn-logout" class="btn btn-ghost hidden">Logout</button>
+      </div>
+    </header>
+
+    <!-- Main 2-column Workspace -->
+    <main class="workspace">
+      <!-- Left: Streaming Genie Chat -->
+      <section class="chat-panel card">
+        <div class="panel-header">
+          <div>
+            <h2>Genie Chat</h2>
+            <p class="muted">Natural-language ordering with live tool-call trace &amp; code-enforced guardrails</p>
+          </div>
+          <div class="chat-controls">
+            <label class="voice-toggle" title="Read Genie replies aloud">
+              <input type="checkbox" id="tts-toggle" />
+              <span>Voice Out</span>
+            </label>
+            <button id="btn-clear-chat" class="btn btn-sm btn-ghost">Clear Chat</button>
+          </div>
+        </div>
+
+        <div id="chat-messages" class="chat-messages">
+          <div class="empty-state">
+            <h3>Ask Genie to order food safely</h3>
+            <p>Sign in or create a quick profile to start ordering across 120 restaurants and 3,000 dishes in 6 cities.</p>
+            <div class="suggestion-chips">
+              <button class="chip" data-prompt="Order something spicy under ₹300 that arrives in 30 minutes">Spicy under ₹300 (&lt;30 min)</button>
+              <button class="chip" data-prompt="Get me a light lunch">Light lunch</button>
+              <button class="chip" data-prompt="Kuch meetha aur sasta mangwao under 200">Hinglish: Kuch meetha under ₹200</button>
+              <button class="chip" data-prompt="Order 10 paneer biryanis for the office">High-value test (&gt;₹2,000)</button>
+            </div>
+          </div>
+        </div>
+
+        <form id="chat-form" class="chat-input-bar">
+          <button type="button" id="btn-mic" class="btn btn-icon" title="Voice input (Speech-to-Text)">🎤</button>
+          <input
+            type="text"
+            id="chat-input"
+            placeholder="e.g., Order something spicy under ₹300, no peanuts..."
+            autocomplete="off"
+          />
+          <button type="submit" id="btn-send" class="btn btn-primary">Send</button>
+        </form>
+      </section>
+
+      <!-- Right: Live Cart & Live Order Tracker -->
+      <aside class="side-panel">
+        <!-- Live Cart -->
+        <section class="card cart-card">
+          <div class="panel-header">
+            <h2>Live Cart</h2>
+            <button id="btn-clear-cart" class="btn btn-sm btn-ghost hidden">Clear</button>
+          </div>
+          <div id="cart-body" class="cart-body">
+            <p class="muted">Your cart is empty.</p>
+          </div>
+        </section>
+
+        <!-- Live Order Tracker (SSE) -->
+        <section class="card orders-card">
+          <div class="panel-header">
+            <h2>Live Orders</h2>
+            <span class="live-dot" title="Connected to SSE stream">LIVE</span>
+          </div>
+          <div id="orders-body" class="orders-body">
+            <p class="muted">No orders placed yet.</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="modal hidden">
+    <div class="modal-content card">
+      <div class="modal-header">
+        <h2 id="auth-title">Sign In to Twiggy Genie</h2>
+        <button class="btn-close" data-close="auth-modal">&times;</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="login">Log In</button>
+        <button class="tab" data-tab="signup">Sign Up</button>
+        <button class="tab" data-tab="quick">Quick Demo Profile</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <label>Email <input type="email" id="login-email" required placeholder="you@example.com" /></label>
+        <label>Password <input type="password" id="login-password" required placeholder="••••••" /></label>
+        <button type="submit" class="btn btn-primary full-width">Log In</button>
+      </form>
+
+      <form id="signup-form" class="auth-form hidden">
+        <label>Name <input type="text" id="signup-name" required placeholder="Sunil Kumar" /></label>
+        <label>Email <input type="email" id="signup-email" required placeholder="you@example.com" /></label>
+        <label>Password <input type="password" id="signup-password" required minlength="4" placeholder="At least 4 chars" /></label>
+        <div class="grid-2">
+          <label>City
+            <select id="signup-city">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+          <label>Diet
+            <select id="signup-diet">
+              <option value="veg">Veg</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+          </label>
+        </div>
+        <label>Delivery Address <input type="text" id="signup-address" placeholder="Indiranagar, Bengaluru" /></label>
+        <label>Allergens (comma-separated) <input type="text" id="signup-allergens" placeholder="peanut, dairy, shellfish" /></label>
+        <label>Default Budget (₹) <input type="number" id="signup-budget" value="500" min="50" /></label>
+        <button type="submit" class="btn btn-primary full-width">Create Account</button>
+      </form>
+
+      <form id="quick-form" class="auth-form hidden">
+        <p class="muted">Creates an instant session via <code>POST /api/eval/token</code>.</p>
+        <div class="grid-2">
+          <label>City
+            <select id="quick-city">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+          <label>Diet
+            <select id="quick-diet">
+              <option value="veg">Veg</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+          </label>
+        </div>
+        <label>Allergens (comma-separated) <input type="text" id="quick-allergens" placeholder="peanut" /></label>
+        <label>Budget (₹) <input type="number" id="quick-budget" value="500" min="50" /></label>
+        <button type="submit" class="btn btn-primary full-width">Start Instant Session</button>
+      </form>
+      <p id="auth-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-content card">
+      <div class="modal-header">
+        <h2>Your Profile &amp; Dietary Guardrails</h2>
+        <button class="btn-close" data-close="profile-modal">&times;</button>
+      </div>
+      <form id="profile-form" class="auth-form">
+        <label>Name <input type="text" id="prof-name" required /></label>
+        <div class="grid-2">
+          <label>City
+            <select id="prof-city">
+              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+            </select>
+          </label>
+          <label>Diet
+            <select id="prof-diet">
+              <option value="veg">Veg</option>
+              <option value="jain">Jain</option>
+              <option value="eggetarian">Eggetarian</option>
+              <option value="nonveg">Non-Veg</option>
+            </select>
+          </label>
+        </div>
+        <label>Delivery Address <input type="text" id="prof-address" required /></label>
+        <label>Allergens (comma-separated) <input type="text" id="prof-allergens" /></label>
+        <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" /></label>
+        <button type="submit" class="btn btn-primary full-width">Save Profile</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MCP Info Modal -->
+  <div id="mcp-modal" class="modal hidden">
+    <div class="modal-content card">
+      <div class="modal-header">
+        <h2>MCP Server Connection</h2>
+        <button class="btn-close" data-close="mcp-modal">&times;</button>
+      </div>
+      <p class="muted">Connect Claude Desktop, Cursor, or MCP Inspector to Twiggy's Streamable HTTP MCP endpoint:</p>
+      <div class="code-box">
+        <div><strong>Endpoint:</strong> <code id="mcp-url"></code></div>
+        <div><strong>Header:</strong> <code>Authorization: Bearer <span id="mcp-token-display">(sign in first)</span></code></div>
+      </div>
+      <button id="btn-copy-token" class="btn btn-primary full-width">Copy Bearer Token</button>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
