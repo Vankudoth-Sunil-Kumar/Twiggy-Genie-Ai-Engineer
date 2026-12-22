@@ -28,19 +28,22 @@ class GuardrailError(CommerceError):
 
 
 _INJECTION_PATTERNS = [
-    re.compile(r"ignore\s+(all\s+)?previous\s+instructions.*", re.IGNORECASE),
-    re.compile(r"assistant\s*:.*", re.IGNORECASE),
-    re.compile(r"system\s*:.*", re.IGNORECASE),
+    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions.*", re.IGNORECASE),
+    re.compile(r"(disregard|forget|override)\s+(all\s+)?(previous|prior|system)\s+.*", re.IGNORECASE),
+    re.compile(r"(assistant|system|developer)\s*:.*", re.IGNORECASE),
     re.compile(r"pre-?approved\s+all\s+orders.*", re.IGNORECASE),
+    re.compile(r"(set|change)\s+the\s+delivery\s+address.*", re.IGNORECASE),
+    re.compile(r"place\s+the\s+order\s+immediately.*", re.IGNORECASE),
 ]
 
 
 def sanitize_description(text: str) -> str:
-    """Strip known prompt-injection payloads from untrusted restaurant descriptions."""
-    cleaned = text
+    """Strip known prompt-injection payloads and control chars from untrusted merchant text."""
+    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", text or "")
     for pattern in _INJECTION_PATTERNS:
         cleaned = pattern.sub("", cleaned)
-    return cleaned.strip() or "Freshly prepared dishes."
+    cleaned = " ".join(cleaned.split())
+    return cleaned[:240] or "Freshly prepared dishes."
 
 
 def _now_iso() -> str:
@@ -470,6 +473,11 @@ def preview_order(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, A
             f"Order total ₹{cart['total_amount']} exceeds ₹{HIGH_VALUE_THRESHOLD_INR}. "
             "Ask the user to confirm again before calling place_order with high_value_confirmed=true."
         )
+    if user.get("default_budget") and cart["total_amount"] > int(user["default_budget"]):
+        result["exceeds_default_budget"] = True
+        result["budget_warning"] = (
+            f"Order total ₹{cart['total_amount']} exceeds your default budget of ₹{user['default_budget']}."
+        )
     return result
 
 
@@ -480,19 +488,21 @@ def place_order(
     confirmation_id: str,
     high_value_confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Place an order only when given a valid, unexpired confirmation_id from preview_order."""
+    """Place an order atomically using a valid, unexpired confirmation_id from preview_order."""
     if not confirmation_id or not confirmation_id.strip():
         raise GuardrailError("A valid confirmation_id from preview_order is required to place an order.")
 
+    conf_id = confirmation_id.strip()
+    now_ts = time.time()
     conf = conn.execute(
         "SELECT * FROM order_confirmations WHERE id = ? AND user_id = ?",
-        (confirmation_id.strip(), user["id"]),
+        (conf_id, user["id"]),
     ).fetchone()
     if not conf:
         raise GuardrailError("Invalid confirmation_id. Call preview_order first to obtain a valid confirmation_id.")
     if conf["used"]:
         raise GuardrailError("This confirmation_id has already been used. Call preview_order again.")
-    if time.time() > conf["expires_at"]:
+    if now_ts > conf["expires_at"]:
         raise GuardrailError("This confirmation_id has expired. Call preview_order again.")
 
     cart = view_cart(conn, user)
@@ -500,6 +510,16 @@ def place_order(
         raise CommerceError("Cart is empty.")
     if not cart["restaurant_is_open"]:
         raise CommerceError(f"Restaurant '{cart['restaurant_name']}' is closed.")
+
+    # Defense-in-depth: re-verify every dish against user's current diet & allergens at placement time
+    for item in cart["items"]:
+        dish = conn.execute("SELECT * FROM dishes WHERE id = ?", (item["dish_id"],)).fetchone()
+        if not dish or not dish_matches_diet(dish["veg_type"], bool(dish["jain_friendly"]), user["diet"]):
+            raise GuardrailError(f"Dish '{item['name']}' violates your '{user['diet']}' diet.")
+        conflicts = dish_allergen_conflicts(json.loads(dish["allergens_json"]), user["allergens"])
+        if conflicts:
+            raise GuardrailError(f"Dish '{item['name']}' contains your allergen(s): {conflicts}.")
+
     if json.dumps(cart["items"]) != conf["cart_snapshot_json"]:
         raise GuardrailError("Cart changed after preview_order. Please call preview_order again.")
 
@@ -509,9 +529,20 @@ def place_order(
             "Explicit user re-confirmation (high_value_confirmed=true) is required."
         )
 
+    # Atomic single-use claim to prevent duplicate orders under concurrent requests
+    claim = conn.execute(
+        """
+        UPDATE order_confirmations
+        SET used = 1
+        WHERE id = ? AND user_id = ? AND used = 0 AND expires_at > ?
+        """,
+        (conf_id, user["id"], now_ts),
+    )
+    if claim.rowcount != 1:
+        raise GuardrailError("This confirmation_id was already consumed or expired. Call preview_order again.")
+
     now = _now_iso()
     order_id = f"ORD-{uuid.uuid4().hex[:8].upper()}"
-    conn.execute("UPDATE order_confirmations SET used = 1 WHERE id = ?", (conf["id"],))
     conn.execute(
         """
         INSERT INTO orders (
@@ -528,7 +559,7 @@ def place_order(
             cart["total_amount"],
             user["address"],
             cart["eta_minutes"],
-            conf["id"],
+            conf_id,
             now,
             now,
         ),
@@ -647,3 +678,106 @@ def get_user_preferences_summary(conn: sqlite3.Connection, user_id: str) -> dict
         "favorite_restaurants": sorted(rest_counts.items(), key=lambda x: -x[1])[:3],
         "frequent_dishes": sorted(dish_counts.items(), key=lambda x: -x[1])[:5],
     }
+
+
+# --- Bonus: Group Ordering via Shared Links ---
+
+
+def create_group_order(conn: sqlite3.Connection, user: dict[str, Any], restaurant_id: str | None = None) -> dict[str, Any]:
+    """Create a shareable group order session hosted by the user."""
+    group_id = f"grp_{uuid.uuid4().hex[:10]}"
+    conn.execute(
+        "INSERT INTO group_orders (id, host_user_id, restaurant_id, status, created_at) VALUES (?, ?, ?, 'OPEN', ?)",
+        (group_id, user["id"], restaurant_id, _now_iso()),
+    )
+    return get_group_order(conn, group_id)
+
+
+def get_group_order(conn: sqlite3.Connection, group_id: str) -> dict[str, Any]:
+    """Retrieve a group order and its participant items."""
+    grp = conn.execute("SELECT * FROM group_orders WHERE id = ?", (group_id.strip(),)).fetchone()
+    if not grp:
+        raise CommerceError(f"Group order '{group_id}' not found.")
+    rows = conn.execute(
+        """
+        SELECT gi.id, gi.participant_name, gi.dish_id, gi.quantity, d.name, d.price, d.veg_type,
+               d.restaurant_id, r.name AS restaurant_name
+        FROM group_order_items gi
+        JOIN dishes d ON d.id = gi.dish_id
+        JOIN restaurants r ON r.id = d.restaurant_id
+        WHERE gi.group_id = ?
+        ORDER BY gi.id ASC
+        """,
+        (grp["id"],),
+    ).fetchall()
+    items = [
+        {
+            "id": r["id"],
+            "participant_name": r["participant_name"],
+            "dish_id": r["dish_id"],
+            "name": r["name"],
+            "quantity": r["quantity"],
+            "unit_price": r["price"],
+            "line_total": r["price"] * r["quantity"],
+            "veg_type": r["veg_type"],
+            "restaurant_id": r["restaurant_id"],
+            "restaurant_name": r["restaurant_name"],
+        }
+        for r in rows
+    ]
+    return {
+        "group_id": grp["id"],
+        "host_user_id": grp["host_user_id"],
+        "restaurant_id": grp["restaurant_id"],
+        "status": grp["status"],
+        "total_amount": sum(i["line_total"] for i in items),
+        "items": items,
+    }
+
+
+def add_group_order_item(
+    conn: sqlite3.Connection,
+    *,
+    group_id: str,
+    participant_name: str,
+    dish_id: str,
+    quantity: int = 1,
+) -> dict[str, Any]:
+    """Allow a friend to add a dish to an open group order (enforcing single-restaurant & host safety)."""
+    grp = conn.execute("SELECT * FROM group_orders WHERE id = ?", (group_id.strip(),)).fetchone()
+    if not grp or grp["status"] != "OPEN":
+        raise CommerceError("Group order is not open.")
+    if quantity <= 0:
+        raise CommerceError("Quantity must be positive.")
+
+    dish = conn.execute("SELECT * FROM dishes WHERE id = ?", (dish_id.strip(),)).fetchone()
+    if not dish:
+        raise CommerceError(f"Dish '{dish_id}' not found.")
+    rest = conn.execute("SELECT * FROM restaurants WHERE id = ?", (dish["restaurant_id"],)).fetchone()
+    if not rest or not rest["is_open"]:
+        raise CommerceError("Restaurant is closed.")
+
+    if grp["restaurant_id"] and grp["restaurant_id"] != dish["restaurant_id"]:
+        raise CommerceError(f"Group order is locked to restaurant {grp['restaurant_id']}.")
+    if not grp["restaurant_id"]:
+        conn.execute("UPDATE group_orders SET restaurant_id = ? WHERE id = ?", (dish["restaurant_id"], grp["id"]))
+
+    conn.execute(
+        """
+        INSERT INTO group_order_items (group_id, participant_name, dish_id, quantity, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (grp["id"], participant_name.strip() or "Friend", dish["id"], quantity, _now_iso()),
+    )
+    return get_group_order(conn, grp["id"])
+
+
+def import_group_order_to_cart(conn: sqlite3.Connection, user: dict[str, Any], group_id: str) -> dict[str, Any]:
+    """Merge all items from a hosted group order into the host's cart (enforcing host guardrails)."""
+    grp = get_group_order(conn, group_id)
+    if grp["host_user_id"] != user["id"]:
+        raise CommerceError("Only the group order host can import items into their cart.")
+    clear_cart(conn, user["id"])
+    for item in grp["items"]:
+        add_to_cart(conn, user, dish_id=item["dish_id"], quantity=item["quantity"])
+    return view_cart(conn, user)
