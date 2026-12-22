@@ -1,4 +1,4 @@
-"""SQLite database schema, connection management, and dataset seeding."""
+"""SQLite database schema, connection management, atomic transactions, and dataset seeding."""
 
 from __future__ import annotations
 
@@ -12,20 +12,27 @@ from app.config import DATA_DIR, DB_PATH
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
-    """Create a SQLite connection with row factory and foreign keys enabled."""
+    """Create a SQLite connection with row factory, foreign keys, WAL mode, and busy timeout."""
     target = db_path or DB_PATH
-    conn = sqlite3.connect(str(target), check_same_thread=False)
+    conn = sqlite3.connect(str(target), timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA busy_timeout = 10000;")
     return conn
 
 
 @contextmanager
-def db_session(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    """Context manager yielding a committed/rolled-back SQLite connection."""
+def db_session(db_path: Path | None = None, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+    """Context manager yielding a committed/rolled-back SQLite connection.
+
+    When immediate=True, acquires a RESERVED write lock upfront (BEGIN IMMEDIATE)
+    to serialize concurrent writers such as atomic order placement.
+    """
     conn = get_connection(db_path)
     try:
+        if immediate:
+            conn.execute("BEGIN IMMEDIATE;")
         yield conn
         conn.commit()
     except Exception:
@@ -52,10 +59,14 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS tokens (
-    token TEXT PRIMARY KEY,
+    token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at REAL NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_tokens_user ON tokens(user_id);
 
 CREATE TABLE IF NOT EXISTS restaurants (
     id TEXT PRIMARY KEY,
@@ -136,12 +147,33 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_user_session ON chat_messages(user_id, session_id);
+
+CREATE TABLE IF NOT EXISTS group_orders (
+    id TEXT PRIMARY KEY,
+    host_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    restaurant_id TEXT,
+    status TEXT NOT NULL DEFAULT 'OPEN',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS group_order_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id TEXT NOT NULL REFERENCES group_orders(id) ON DELETE CASCADE,
+    participant_name TEXT NOT NULL,
+    dish_id TEXT NOT NULL REFERENCES dishes(id) ON DELETE CASCADE,
+    quantity INTEGER NOT NULL CHECK(quantity > 0),
+    created_at TEXT NOT NULL
+);
 """
 
 
 def init_db(db_path: Path | None = None) -> None:
-    """Initialize database tables and seed dataset if empty."""
+    """Initialize database tables, migrate legacy token table if needed, and seed dataset."""
     with db_session(db_path) as conn:
+        # Migrate legacy tokens table (token -> token_hash + expires_at + revoked)
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(tokens)").fetchall()]
+        if cols and "token_hash" not in cols:
+            conn.execute("DROP TABLE tokens;")
         conn.executescript(SCHEMA_SQL)
     seed_db(db_path)
 
