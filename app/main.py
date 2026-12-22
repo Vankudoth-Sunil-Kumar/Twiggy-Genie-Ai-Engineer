@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app import agent, auth, commerce
-from app.config import STATIC_DIR
+from app.config import ALLOWED_ORIGINS, EVAL_RATE_LIMIT_PER_MIN, STATIC_DIR
 from app.db import db_session, init_db
 from app.mcp_server import create_mcp_asgi_app, mcp_server
 
@@ -60,37 +62,79 @@ class AddToCartRequest(BaseModel):
     replace_cart: bool = False
 
 
+class SetCartQuantityRequest(BaseModel):
+    quantity: int = Field(ge=0)
+
+
 class PlaceOrderRequest(BaseModel):
     confirmation_id: str
     high_value_confirmed: bool = False
 
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=2000)
     session_id: str = "default"
 
 
-# --- Auth dependency ---
+class GroupOrderCreateRequest(BaseModel):
+    restaurant_id: str | None = None
 
 
-def get_current_user(
-    authorization: str | None = Header(default=None),
-    token: str | None = Query(default=None),
-) -> dict[str, Any]:
-    """Resolve Bearer token from Authorization header or query param (for SSE)."""
-    raw_token = ""
+class GroupOrderItemRequest(BaseModel):
+    participant_name: str = Field(min_length=1, max_length=60)
+    dish_id: str
+    quantity: int = Field(default=1, ge=1, le=20)
+
+
+# --- Rate limiter for /api/eval/token ---
+
+_eval_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
+
+
+def _check_eval_rate_limit(client_ip: str) -> None:
+    now = time.time()
+    bucket = _eval_rate_buckets[client_ip]
+    while bucket and now - bucket[0] > 60.0:
+        bucket.popleft()
+    if len(bucket) >= EVAL_RATE_LIMIT_PER_MIN:
+        raise HTTPException(status_code=429, detail="Rate limit exceeded for /api/eval/token.")
+    bucket.append(now)
+
+
+# --- Auth dependencies ---
+
+
+def _extract_bearer_token(authorization: str | None) -> str:
     if authorization and authorization.lower().startswith("bearer "):
-        raw_token = authorization[7:].strip()
-    elif token:
-        raw_token = token.strip()
+        return authorization[7:].strip()
+    return ""
 
+
+def get_current_user(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    """Resolve Bearer token strictly from Authorization header."""
+    raw_token = _extract_bearer_token(authorization)
     if not raw_token:
-        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+        raise HTTPException(status_code=401, detail="Missing Authorization: Bearer <token> header.")
 
     with db_session() as conn:
         user = auth.get_user_by_token(conn, raw_token)
     if not user:
-        raise HTTPException(status_code=401, detail="Invalid or expired Bearer token.")
+        raise HTTPException(status_code=401, detail="Invalid, expired, or revoked Bearer token.")
+    return user
+
+
+def get_sse_user(
+    authorization: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """Resolve Bearer token for EventSource SSE endpoints (supports ?token= fallback)."""
+    raw_token = _extract_bearer_token(authorization) or (token.strip() if token else "")
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+    with db_session() as conn:
+        user = auth.get_user_by_token(conn, raw_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid, expired, or revoked Bearer token.")
     return user
 
 
@@ -135,11 +179,20 @@ fastapi_app = FastAPI(
 
 fastapi_app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@fastapi_app.middleware("http")
+async def add_security_headers(request: Request, call_next: Any) -> Any:
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 if STATIC_DIR.exists():
     fastapi_app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -194,9 +247,21 @@ def login(req: LoginRequest) -> dict[str, Any]:
         raise HTTPException(status_code=401, detail=str(exc))
 
 
+@fastapi_app.post("/api/auth/logout")
+def logout(authorization: str | None = Header(default=None)) -> dict[str, bool]:
+    raw_token = _extract_bearer_token(authorization)
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+    with db_session() as conn:
+        revoked = auth.revoke_token(conn, raw_token)
+    return {"revoked": revoked}
+
+
 @fastapi_app.post("/api/eval/token")
-def issue_eval_token(req: EvalTokenRequest) -> dict[str, str]:
+def issue_eval_token(req: EvalTokenRequest, request: Request) -> dict[str, str]:
     """Required test contract: creates a fresh user with the given profile and returns {"token": "..."}."""
+    client_ip = request.client.host if request.client else "unknown"
+    _check_eval_rate_limit(client_ip)
     try:
         with db_session() as conn:
             _, token = auth.create_eval_user(
@@ -317,6 +382,26 @@ def add_cart_item(
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@fastapi_app.put("/api/cart/items/{dish_id}")
+def set_cart_item_qty(
+    dish_id: str,
+    req: SetCartQuantityRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    try:
+        with db_session() as conn:
+            return commerce.set_cart_item_quantity(
+                conn,
+                user,
+                dish_id=dish_id,
+                quantity=req.quantity,
+            )
+    except commerce.GuardrailError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except commerce.CommerceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @fastapi_app.delete("/api/cart")
 def empty_cart(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
     with db_session() as conn:
@@ -341,7 +426,7 @@ def api_place_order(
     user: dict[str, Any] = Depends(get_current_user),
 ) -> dict[str, Any]:
     try:
-        with db_session() as conn:
+        with db_session(immediate=True) as conn:
             return commerce.place_order(
                 conn,
                 user,
@@ -361,7 +446,7 @@ def api_list_orders(user: dict[str, Any] = Depends(get_current_user)) -> dict[st
 
 
 @fastapi_app.get("/api/orders/stream")
-async def stream_orders(user: dict[str, Any] = Depends(get_current_user)) -> StreamingResponse:
+async def stream_orders(user: dict[str, Any] = Depends(get_sse_user)) -> StreamingResponse:
     """SSE endpoint pushing live order status updates (G3)."""
 
     async def event_generator() -> AsyncIterator[str]:
@@ -463,6 +548,56 @@ def clear_chat_history(
             (user["id"], session_id),
         )
     return {"status": "cleared"}
+
+
+# --- Bonus: Group Ordering via Shared Links ---
+
+
+@fastapi_app.post("/api/group-orders")
+def api_create_group_order(
+    req: GroupOrderCreateRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    with db_session() as conn:
+        return commerce.create_group_order(conn, user, restaurant_id=req.restaurant_id)
+
+
+@fastapi_app.get("/api/group-orders/{group_id}")
+def api_get_group_order(group_id: str) -> dict[str, Any]:
+    try:
+        with db_session() as conn:
+            return commerce.get_group_order(conn, group_id)
+    except commerce.CommerceError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@fastapi_app.post("/api/group-orders/{group_id}/items")
+def api_add_group_order_item(group_id: str, req: GroupOrderItemRequest) -> dict[str, Any]:
+    try:
+        with db_session() as conn:
+            return commerce.add_group_order_item(
+                conn,
+                group_id=group_id,
+                participant_name=req.participant_name,
+                dish_id=req.dish_id,
+                quantity=req.quantity,
+            )
+    except commerce.CommerceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@fastapi_app.post("/api/group-orders/{group_id}/import")
+def api_import_group_order(
+    group_id: str,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    try:
+        with db_session() as conn:
+            return commerce.import_group_order_to_cart(conn, user, group_id)
+    except commerce.GuardrailError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except commerce.CommerceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # --- Top-level ASGI dispatcher combining FastAPI and /mcp Streamable HTTP ---
