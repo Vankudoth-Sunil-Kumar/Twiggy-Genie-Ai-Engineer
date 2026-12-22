@@ -20,9 +20,11 @@ Twiggy Genie is composed of three integrated layers running in a single FastAPI/
    - Streams SSE events (`tool_call`, `tool_result`, `cart`, `token`, `done`) to the web UI (`POST /api/chat/stream`), alongside a live order-status SSE stream (`GET /api/orders/stream`).
    - Includes past-order preference memory, Hinglish support, time-of-day hints, and Web Speech API voice input/output.
 
-## Why Guardrails Live in Code (Not Just Prompts)
+## Security & Guardrails (Defense-in-Depth)
 
-- **Diet & Allergen Enforcement (`commerce.add_to_cart`)**: Even if an LLM or external MCP client attempts to add an unsafe dish, `add_to_cart` rejects any dish that violates the user's `diet` (`veg`, `jain`, `eggetarian`, `nonveg`) or intersects `user.allergens`, returning safe alternatives from the same restaurant.
-- **Confirmation ID Flow (`preview_order` -> `place_order`)**: `place_order` requires a server-generated, single-use, 10-minute-TTL `confirmation_id` whose `cart_snapshot_json` must match the current cart. This prevents an agent (or prompt injection) from placing an unreviewed order directly.
+- **Hashed, Expiring & Revocable Tokens (`app/auth.py`, `app/db.py`)**: Bearer tokens are stored as SHA-256 hashes (`token_hash`) with `expires_at` and `revoked` flags (`/api/auth/logout`). `/api/eval/token` is IP rate-limited without breaking automated testing.
+- **Diet & Allergen Enforcement (`app/commerce.py`)**: Enforced in `add_to_cart`, `preview_order`, and `place_order`—not just in the system prompt. Updating a user's dietary/allergen profile (`update_user_profile`) automatically purges incompatible cart items and invalidates pending confirmation IDs.
+- **Atomic Confirmation ID Flow (`preview_order` -> `place_order`)**: `place_order` uses `BEGIN IMMEDIATE` transactions and an atomic conditional `UPDATE order_confirmations SET used = 1 WHERE ... AND used = 0` claim to prevent duplicate orders under concurrent requests, expired IDs, or cart tampering after preview.
 - **High-Value Re-Confirmation (> ₹2,000)**: `preview_order` flags carts over ₹2,000 (`requires_high_value_confirmation: true`), and `place_order` rejects execution unless `high_value_confirmed=True` is explicitly provided.
-- **Prompt Injection Defense**: Restaurant descriptions are sanitized via `commerce.sanitize_description` before reaching the model or MCP clients, and the system prompt explicitly marks merchant text as untrusted data.
+- **Prompt Injection Defense**: Restaurant descriptions are sanitized via `commerce.sanitize_description` (stripping control chars and injection payloads) before reaching the model or MCP clients, and the system prompt marks merchant text as untrusted data.
+- **XSS & HTTP Hardening (`app/main.py`, `static/app.js`)**: All dynamic UI strings are HTML-escaped via `escapeHtml()`, CORS is restricted via `ALLOWED_ORIGINS`, and `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy` headers are set.

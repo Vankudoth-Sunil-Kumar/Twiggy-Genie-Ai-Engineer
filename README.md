@@ -60,23 +60,35 @@ Exposed MCP tools:
 ```bash
 python -m pytest -v
 ```
-All 6 test suites pass (`test_eval_token_and_profile`, `test_signup_login_and_isolation`, `test_guardrails_in_code`, `test_confirmation_id_and_high_value_guardrail`, `test_mcp_streamable_http_endpoint`, `test_prompt_injection_sanitized`).
+All **10 test suites** pass:
+- `test_eval_token_and_profile`
+- `test_signup_login_and_isolation`
+- `test_guardrails_in_code`
+- `test_confirmation_id_and_high_value_guardrail`
+- `test_mcp_streamable_http_endpoint`
+- `test_token_revocation_and_security_headers`
+- `test_profile_change_purges_unsafe_cart_and_confirmations`
+- `test_concurrent_order_placement_and_cart_tampering`
+- `test_group_order_flow`
+- `test_prompt_injection_sanitized`
 
 ### Run End-to-End Evals (M6)
 ```bash
-python evals/run_evals.py --limit 25
+python evals/run_evals.py --limit 40
 ```
 
-Results on 25 sample intents (`gemini-3.5-flash-lite`):
+Results on all **40 sample intents** + multi-turn scenario (`gemini-3.5-flash-lite`), saved to `evals/report.json`:
 | Metric | Result |
 |---|---|
-| Intents Evaluated | 25 |
-| Task Success Rate | **100.0%** (25 / 25) |
+| Intents Evaluated | 40 |
+| Task Success Rate | **100.0%** (40 / 40) |
 | Constraint Violations | **0** |
-| Avg Tool Calls / Turn | 2.72 |
-| Avg Latency (incl. transient 503 retries) | 19,126.4 ms |
-| Total Tokens (In / Out) | 339,028 / 3,695 |
-| Estimated Cost | \$0.03538 |
+| Diet / Allergen / Budget / ETA / Injection Compliance | **100.0%** |
+| Multi-Turn Edit + Confirm Flow | **PASS** (`multi_turn_edit_ok: true`, `multi_turn_confirm_place_ok: true`) |
+| Avg Tool Calls / Turn | 2.42 |
+| Avg Latency | 20,845.3 ms |
+| Total Tokens (In / Out) | 436,241 / 5,357 |
+| Estimated Cost | \$0.04577 |
 
 ## Deployment
 
