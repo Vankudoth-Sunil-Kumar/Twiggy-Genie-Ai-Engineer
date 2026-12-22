@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import contextvars
 import json
+import logging
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import Field
 
 from app import auth, commerce
 from app.db import db_session
+
+logger = logging.getLogger("twiggy.mcp")
 
 _current_user_var: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
     "mcp_current_user", default=None
@@ -20,7 +24,7 @@ _current_user_var: contextvars.ContextVar[dict[str, Any] | None] = contextvars.C
 def _require_user() -> dict[str, Any]:
     user = _current_user_var.get()
     if not user:
-        raise PermissionError("Unauthorized: missing or invalid Bearer token.")
+        raise PermissionError("Unauthorized: missing, expired, or revoked Bearer token.")
     return user
 
 
@@ -37,15 +41,15 @@ mcp_server = MCPServer(
 
 @mcp_server.tool()
 def search_restaurants(
-    city: str | None = None,
-    cuisine: str | None = None,
-    query: str | None = None,
-    veg_only: bool | None = None,
-    max_price: int | None = None,
-    min_rating: float | None = None,
-    max_eta_minutes: int | None = None,
-    open_only: bool = True,
-    limit: int = 10,
+    city: str | None = Field(default=None, description="City name (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune). Defaults to user's city."),
+    cuisine: str | None = Field(default=None, description="Cuisine filter, e.g. South Indian, North Indian, Biryani, Chinese, Desserts."),
+    query: str | None = Field(default=None, description="Dish name or restaurant name search query."),
+    veg_only: bool | None = Field(default=None, description="If true, only include restaurants with matching vegetarian dishes."),
+    max_price: int | None = Field(default=None, description="Maximum dish price in INR."),
+    min_rating: float | None = Field(default=None, description="Minimum restaurant rating (e.g. 4.0)."),
+    max_eta_minutes: int | None = Field(default=None, description="Maximum delivery ETA in minutes."),
+    open_only: bool = Field(default=True, description="Only return currently open restaurants."),
+    limit: int = Field(default=10, ge=1, le=25, description="Maximum number of restaurants to return (1-25)."),
 ) -> dict[str, Any]:
     """Search Twiggy restaurants by city, cuisine, dish/name query, veg-only, price, rating, and max delivery ETA."""
     user = _require_user()
@@ -61,7 +65,7 @@ def search_restaurants(
             min_rating=min_rating,
             max_eta_minutes=max_eta_minutes,
             open_only=open_only,
-            limit=max(1, min(limit, 25)),
+            limit=limit,
         )
     return {
         "user_city": user["city"],
@@ -74,42 +78,49 @@ def search_restaurants(
 
 @mcp_server.tool()
 def get_menu(
-    restaurant_id: str,
-    safe_only: bool = False,
-    max_price: int | None = None,
-    min_spice: int | None = None,
-    max_spice: int | None = None,
+    restaurant_id: str = Field(description="Restaurant ID, e.g. 'R001'."),
+    safe_only: bool = Field(default=False, description="If true, return only dishes matching user's diet and free of allergens."),
+    max_price: int | None = Field(default=None, description="Maximum dish price in INR."),
+    min_spice: int | None = Field(default=None, ge=1, le=5, description="Minimum spice level (1-5)."),
+    max_spice: int | None = Field(default=None, ge=1, le=5, description="Maximum spice level (1-5)."),
 ) -> dict[str, Any]:
     """Get a restaurant's menu and details (e.g. restaurant_id='R001'), annotated with per-user safety and ETA."""
     user = _require_user()
     with db_session() as conn:
-        return commerce.get_menu(
-            conn,
-            user,
-            restaurant_id=restaurant_id,
-            safe_only=safe_only,
-            max_price=max_price,
-            min_spice=min_spice,
-            max_spice=max_spice,
-        )
+        try:
+            return commerce.get_menu(
+                conn,
+                user,
+                restaurant_id=restaurant_id,
+                safe_only=safe_only,
+                max_price=max_price,
+                min_spice=min_spice,
+                max_spice=max_spice,
+            )
+        except commerce.CommerceError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 @mcp_server.tool()
 def add_to_cart(
-    dish_id: str,
-    quantity: int = 1,
-    replace_cart: bool = False,
+    dish_id: str = Field(description="Dish ID, e.g. 'D0001'."),
+    quantity: int = Field(default=1, ge=0, description="Quantity to add (0 removes the item from cart)."),
+    replace_cart: bool = Field(default=False, description="If true, clears existing items from another restaurant first."),
 ) -> dict[str, Any]:
     """Add a dish (e.g. dish_id='D0001') to the user's cart. Enforces open-restaurant, diet, and allergen guardrails."""
     user = _require_user()
     with db_session() as conn:
-        return commerce.add_to_cart(
-            conn,
-            user,
-            dish_id=dish_id,
-            quantity=quantity,
-            replace_cart=replace_cart,
-        )
+        try:
+            return commerce.add_to_cart(
+                conn,
+                user,
+                dish_id=dish_id,
+                quantity=quantity,
+                replace_cart=replace_cart,
+            )
+        except commerce.CommerceError as exc:
+            logger.warning("add_to_cart blocked for user=%s dish=%s: %s", user["id"], dish_id, exc)
+            raise ValueError(str(exc)) from exc
 
 
 @mcp_server.tool()
@@ -125,39 +136,56 @@ def preview_order() -> dict[str, Any]:
     """Preview the current cart and generate a short-lived confirmation_id required by place_order."""
     user = _require_user()
     with db_session() as conn:
-        return commerce.preview_order(conn, user)
+        try:
+            return commerce.preview_order(conn, user)
+        except commerce.CommerceError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 @mcp_server.tool()
 def place_order(
-    confirmation_id: str,
-    high_value_confirmed: bool = False,
+    confirmation_id: str = Field(description="Valid, unexpired confirmation_id returned by preview_order."),
+    high_value_confirmed: bool = Field(default=False, description="Must be true if order total exceeds ₹2,000."),
 ) -> dict[str, Any]:
-    """Place an order using a valid, unexpired confirmation_id from preview_order. Orders > ₹2,000 require high_value_confirmed=true."""
+    """Place an order atomically using a valid, unexpired confirmation_id from preview_order."""
     user = _require_user()
-    with db_session() as conn:
-        return commerce.place_order(
-            conn,
-            user,
-            confirmation_id=confirmation_id,
-            high_value_confirmed=high_value_confirmed,
-        )
+    with db_session(immediate=True) as conn:
+        try:
+            return commerce.place_order(
+                conn,
+                user,
+                confirmation_id=confirmation_id,
+                high_value_confirmed=high_value_confirmed,
+            )
+        except commerce.CommerceError as exc:
+            logger.warning("place_order blocked for user=%s conf=%s: %s", user["id"], confirmation_id, exc)
+            raise ValueError(str(exc)) from exc
 
 
 @mcp_server.tool()
-def track_order(order_id: str | None = None) -> dict[str, Any]:
+def track_order(
+    order_id: str | None = Field(default=None, description="Order ID (e.g. 'ORD-...'). Defaults to most recent order."),
+) -> dict[str, Any]:
     """Track an order by order_id (or the user's most recent order if omitted)."""
     user = _require_user()
     with db_session() as conn:
-        return commerce.track_order(conn, user, order_id=order_id)
+        try:
+            return commerce.track_order(conn, user, order_id=order_id)
+        except commerce.CommerceError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 @mcp_server.tool()
-def cancel_order(order_id: str) -> dict[str, Any]:
+def cancel_order(
+    order_id: str = Field(description="Order ID to cancel."),
+) -> dict[str, Any]:
     """Cancel an order by order_id if it is not yet out for delivery or delivered."""
     user = _require_user()
     with db_session() as conn:
-        return commerce.cancel_order(conn, user, order_id=order_id)
+        try:
+            return commerce.cancel_order(conn, user, order_id=order_id)
+        except commerce.CommerceError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class BearerAuthMCPMiddleware:
@@ -185,7 +213,7 @@ class BearerAuthMCPMiddleware:
             user = auth.get_user_by_token(conn, token)
 
         if not user:
-            await self._send_unauthorized(send, "Invalid or expired Bearer token.")
+            await self._send_unauthorized(send, "Invalid, expired, or revoked Bearer token.")
             return
 
         reset_token = _current_user_var.set(user)
