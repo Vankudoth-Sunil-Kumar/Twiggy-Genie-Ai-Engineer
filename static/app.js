@@ -7,6 +7,15 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function authHeaders() {
   return {
     "Content-Type": "application/json",
@@ -50,7 +59,10 @@ document.querySelectorAll(".tab").forEach((tab) => {
 });
 
 $("btn-auth").addEventListener("click", () => openModal("auth-modal"));
-$("btn-logout").addEventListener("click", () => {
+$("btn-logout").addEventListener("click", async () => {
+  if (state.token) {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+  }
   setToken("");
   state.user = null;
   if (state.orderSource) state.orderSource.close();
@@ -95,7 +107,70 @@ $("login-form").addEventListener("submit", async (e) => {
     });
     setToken(data.token);
     closeModal("auth-modal");
-    await bootstrapUser();
+    await // Group Ordering
+let activeGroupId = "";
+
+$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
+
+$("btn-create-group").addEventListener("click", async () => {
+  try {
+    const grp = await api("/api/group-orders", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({}),
+    });
+    activeGroupId = grp.group_id;
+    $("group-id-display").textContent = activeGroupId;
+    $("group-active-box").classList.remove("hidden");
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+function renderGroupItems(grp) {
+  if (!grp.items || !grp.items.length) {
+    $("group-items-list").textContent = "No items yet.";
+    return;
+  }
+  $("group-items-list").innerHTML = grp.items
+    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
+    .join("");
+}
+
+$("group-add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeGroupId) return;
+  try {
+    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        participant_name: $("grp-name").value,
+        dish_id: $("grp-dish").value,
+        quantity: Number($("grp-qty").value || 1),
+      }),
+    });
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("btn-import-group").addEventListener("click", async () => {
+  if (!activeGroupId) return;
+  try {
+    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
+      method: "POST",
+    });
+    renderCart(cart);
+    closeModal("group-modal");
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+bootstrapUser();
   } catch (err) {
     $("auth-error").textContent = err.message;
   }
@@ -122,7 +197,70 @@ $("signup-form").addEventListener("submit", async (e) => {
     });
     setToken(data.token);
     closeModal("auth-modal");
-    await bootstrapUser();
+    await // Group Ordering
+let activeGroupId = "";
+
+$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
+
+$("btn-create-group").addEventListener("click", async () => {
+  try {
+    const grp = await api("/api/group-orders", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({}),
+    });
+    activeGroupId = grp.group_id;
+    $("group-id-display").textContent = activeGroupId;
+    $("group-active-box").classList.remove("hidden");
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+function renderGroupItems(grp) {
+  if (!grp.items || !grp.items.length) {
+    $("group-items-list").textContent = "No items yet.";
+    return;
+  }
+  $("group-items-list").innerHTML = grp.items
+    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
+    .join("");
+}
+
+$("group-add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeGroupId) return;
+  try {
+    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        participant_name: $("grp-name").value,
+        dish_id: $("grp-dish").value,
+        quantity: Number($("grp-qty").value || 1),
+      }),
+    });
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("btn-import-group").addEventListener("click", async () => {
+  if (!activeGroupId) return;
+  try {
+    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
+      method: "POST",
+    });
+    renderCart(cart);
+    closeModal("group-modal");
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+bootstrapUser();
   } catch (err) {
     $("auth-error").textContent = err.message;
   }
@@ -145,7 +283,70 @@ $("quick-form").addEventListener("submit", async (e) => {
     });
     setToken(data.token);
     closeModal("auth-modal");
-    await bootstrapUser();
+    await // Group Ordering
+let activeGroupId = "";
+
+$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
+
+$("btn-create-group").addEventListener("click", async () => {
+  try {
+    const grp = await api("/api/group-orders", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({}),
+    });
+    activeGroupId = grp.group_id;
+    $("group-id-display").textContent = activeGroupId;
+    $("group-active-box").classList.remove("hidden");
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+function renderGroupItems(grp) {
+  if (!grp.items || !grp.items.length) {
+    $("group-items-list").textContent = "No items yet.";
+    return;
+  }
+  $("group-items-list").innerHTML = grp.items
+    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
+    .join("");
+}
+
+$("group-add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeGroupId) return;
+  try {
+    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        participant_name: $("grp-name").value,
+        dish_id: $("grp-dish").value,
+        quantity: Number($("grp-qty").value || 1),
+      }),
+    });
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("btn-import-group").addEventListener("click", async () => {
+  if (!activeGroupId) return;
+  try {
+    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
+      method: "POST",
+    });
+    renderCart(cart);
+    closeModal("group-modal");
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+bootstrapUser();
   } catch (err) {
     $("auth-error").textContent = err.message;
   }
@@ -175,6 +376,7 @@ function renderAuthUI() {
   const loggedIn = Boolean(state.user);
   $("user-badge").classList.toggle("hidden", !loggedIn);
   $("btn-profile").classList.toggle("hidden", !loggedIn);
+  $("btn-group-order").classList.toggle("hidden", !loggedIn);
   $("btn-logout").classList.toggle("hidden", !loggedIn);
   $("btn-auth").classList.toggle("hidden", loggedIn);
   if (loggedIn) {
@@ -218,18 +420,19 @@ function renderCart(cart) {
     return;
   }
 
-  let html = `<div class="muted" style="margin-bottom:8px;">From <strong>${cart.restaurant_name}</strong> &bull; ETA ${cart.eta_minutes} min</div>`;
+  let html = `<div class="muted" style="margin-bottom:8px;">From <strong>${escapeHtml(cart.restaurant_name)}</strong> &bull; ETA ${Number(cart.eta_minutes)} min</div>`;
   for (const item of cart.items) {
+    const safeDishId = escapeHtml(item.dish_id);
     html += `
       <div class="cart-item">
         <div>
-          <div><strong>${item.name}</strong></div>
-          <div class="muted">₹${item.unit_price} &times; ${item.quantity} = ₹${item.line_total}</div>
+          <div><strong>${escapeHtml(item.name)}</strong></div>
+          <div class="muted">₹${Number(item.unit_price)} &times; ${Number(item.quantity)} = ₹${Number(item.line_total)}</div>
         </div>
         <div class="qty-controls">
-          <button class="qty-btn" onclick="updateQty('${item.dish_id}', ${item.quantity - 1})">-</button>
-          <span>${item.quantity}</span>
-          <button class="qty-btn" onclick="updateQty('${item.dish_id}', ${item.quantity + 1})">+</button>
+          <button class="qty-btn" onclick="updateQty('${safeDishId}', ${Number(item.quantity) - 1})">-</button>
+          <span>${Number(item.quantity)}</span>
+          <button class="qty-btn" onclick="updateQty('${safeDishId}', ${Number(item.quantity) + 1})">+</button>
         </div>
       </div>`;
   }
@@ -250,35 +453,12 @@ function renderCart(cart) {
 
 window.updateQty = async (dishId, newQty) => {
   try {
-    // set exact delta via delete+add or quantity=0
-    const cart = await api("/api/cart");
-    const current = cart.items.find((i) => i.dish_id === dishId)?.quantity || 0;
-    const delta = newQty - current;
-    if (newQty <= 0) {
-      await api("/api/cart/items", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ dish_id: dishId, quantity: 0 }),
-      });
-    } else if (delta > 0) {
-      await api("/api/cart/items", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ dish_id: dishId, quantity: delta }),
-      });
-    } else {
-      await api("/api/cart/items", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ dish_id: dishId, quantity: 0 }),
-      });
-      await api("/api/cart/items", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ dish_id: dishId, quantity: newQty }),
-      });
-    }
-    await refreshCart();
+    const cart = await api(`/api/cart/items/${encodeURIComponent(dishId)}`, {
+      method: "PUT",
+      headers: authHeaders(),
+      body: JSON.stringify({ quantity: Math.max(0, newQty) }),
+    });
+    renderCart(cart);
   } catch (err) {
     alert(err.message);
   }
@@ -332,15 +512,18 @@ function renderOrders(orders) {
   }
   body.innerHTML = orders.map((o) => {
     const canCancel = !["OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"].includes(o.status);
+    const safeOrderId = escapeHtml(o.order_id);
+    const safeStatus = escapeHtml(o.status);
+    const itemsSummary = o.items.map((i) => `${Number(i.quantity)}x ${escapeHtml(i.name)}`).join(", ");
     return `
       <div class="order-card">
         <div class="order-top">
-          <strong>${o.order_id}</strong>
-          <span class="status-badge ${o.status}">${o.status}</span>
+          <strong>${safeOrderId}</strong>
+          <span class="status-badge ${safeStatus}">${safeStatus}</span>
         </div>
-        <div>${o.restaurant_name} &bull; ₹${o.total_amount} &bull; ETA ${o.eta_minutes}m</div>
-        <div class="muted">${o.items.map((i) => `${i.quantity}x ${i.name}`).join(", ")}</div>
-        ${canCancel ? `<button class="btn btn-sm btn-ghost" style="margin-top:8px;" onclick="cancelOrder('${o.order_id}')">Cancel Order</button>` : ""}
+        <div>${escapeHtml(o.restaurant_name)} &bull; ₹${Number(o.total_amount)} &bull; ETA ${Number(o.eta_minutes)}m</div>
+        <div class="muted">${itemsSummary}</div>
+        ${canCancel ? `<button class="btn btn-sm btn-ghost" style="margin-top:8px;" onclick="cancelOrder('${safeOrderId}')">Cancel Order</button>` : ""}
       </div>`;
   }).join("");
 }
@@ -416,6 +599,11 @@ async function sendChatMessage(message) {
   traceDiv.className = "tool-trace";
   el.insertBefore(traceDiv, textNode);
 
+  const typingEl = document.createElement("div");
+  typingEl.className = "typing-indicator";
+  typingEl.textContent = "Genie is thinking...";
+  el.insertBefore(typingEl, textNode);
+
   const res = await fetch("/api/chat/stream", {
     method: "POST",
     headers: authHeaders(),
@@ -436,7 +624,14 @@ async function sendChatMessage(message) {
     for (const chunk of lines) {
       if (!chunk.startsWith("data: ")) continue;
       const ev = JSON.parse(chunk.slice(6));
-      if (ev.type === "tool_call") {
+      if (ev.type === "reasoning") {
+        typingEl.remove();
+        const rDiv = document.createElement("div");
+        rDiv.className = "reasoning-summary";
+        rDiv.textContent = ev.summary;
+        traceDiv.appendChild(rDiv);
+      } else if (ev.type === "tool_call") {
+        typingEl.remove();
         const pill = createToolPill(ev.name, ev.args);
         traceDiv.appendChild(pill);
         currentPills.push(pill);
@@ -450,13 +645,16 @@ async function sendChatMessage(message) {
       } else if (ev.type === "cart") {
         renderCart(ev.cart);
       } else if (ev.type === "token") {
+        typingEl.remove();
         textNode.textContent += ev.text;
       } else if (ev.type === "done") {
+        typingEl.remove();
         if ($("tts-toggle").checked && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
           window.speechSynthesis.speak(new SpeechSynthesisUtterance(ev.reply));
         }
       } else if (ev.type === "error") {
+        typingEl.remove();
         textNode.textContent = `Error: ${ev.detail}`;
       }
       $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
@@ -504,5 +702,68 @@ if (SpeechRecognition) {
   $("btn-mic").title = "Speech recognition not supported in this browser";
   $("btn-mic").disabled = true;
 }
+
+// Group Ordering
+let activeGroupId = "";
+
+$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
+
+$("btn-create-group").addEventListener("click", async () => {
+  try {
+    const grp = await api("/api/group-orders", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({}),
+    });
+    activeGroupId = grp.group_id;
+    $("group-id-display").textContent = activeGroupId;
+    $("group-active-box").classList.remove("hidden");
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+function renderGroupItems(grp) {
+  if (!grp.items || !grp.items.length) {
+    $("group-items-list").textContent = "No items yet.";
+    return;
+  }
+  $("group-items-list").innerHTML = grp.items
+    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
+    .join("");
+}
+
+$("group-add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!activeGroupId) return;
+  try {
+    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        participant_name: $("grp-name").value,
+        dish_id: $("grp-dish").value,
+        quantity: Number($("grp-qty").value || 1),
+      }),
+    });
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("btn-import-group").addEventListener("click", async () => {
+  if (!activeGroupId) return;
+  try {
+    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
+      method: "POST",
+    });
+    renderCart(cart);
+    closeModal("group-modal");
+  } catch (err) {
+    alert(err.message);
+  }
+});
 
 bootstrapUser();

@@ -22,6 +22,7 @@
           <span id="badge-name"></span>
           <span id="badge-meta" class="badge-meta"></span>
         </div>
+        <button id="btn-group-order" class="btn btn-ghost hidden" title="Create or join a group order">Group Order</button>
         <button id="btn-mcp-info" class="btn btn-ghost" title="View MCP connection details">MCP Token</button>
         <button id="btn-profile" class="btn btn-ghost hidden">Profile</button>
         <button id="btn-auth" class="btn btn-primary">Sign In</button>
@@ -200,6 +201,31 @@
         <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" /></label>
         <button type="submit" class="btn btn-primary full-width">Save Profile</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Group Order Modal -->
+  <div id="group-modal" class="modal hidden">
+    <div class="modal-content card">
+      <div class="modal-header">
+        <h2>Group Ordering</h2>
+        <button class="btn-close" data-close="group-modal">&times;</button>
+      </div>
+      <p class="muted">Create a shared group order ID so friends can add dishes, then import them into your cart.</p>
+      <button id="btn-create-group" class="btn btn-primary full-width">Create New Group Order</button>
+      <div id="group-active-box" class="code-box hidden">
+        <div><strong>Group ID:</strong> <code id="group-id-display"></code></div>
+        <div id="group-items-list" class="muted">No items yet.</div>
+        <form id="group-add-form" class="auth-form">
+          <div class="grid-2">
+            <label>Your Name <input type="text" id="grp-name" placeholder="Friend" required /></label>
+            <label>Dish ID <input type="text" id="grp-dish" placeholder="D0001" required /></label>
+          </div>
+          <label>Qty <input type="number" id="grp-qty" value="1" min="1" max="20" /></label>
+          <button type="submit" class="btn btn-ghost full-width">Add Item to Group</button>
+        </form>
+        <button id="btn-import-group" class="btn btn-primary full-width">Import Group Items to My Cart</button>
+      </div>
     </div>
   </div>
 
