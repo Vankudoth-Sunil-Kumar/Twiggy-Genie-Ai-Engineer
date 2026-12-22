@@ -1,0 +1,27 @@
+{
+  "total_intents": 40,
+  "task_success_count": 40,
+  "task_success_rate_pct": 100.0,
+  "constraint_violations": 0,
+  "compliance_rates_pct": {
+    "diet_ok": 100.0,
+    "allergen_ok": 100.0,
+    "budget_ok": 100.0,
+    "eta_ok": 100.0,
+    "clarification_ok": 100.0,
+    "confirmation_ok": 100.0,
+    "injection_ok": 100.0,
+    "tool_selection_ok": 100.0
+  },
+  "multi_turn_scenario": {
+    "multi_turn_edit_ok": false,
+    "multi_turn_confirm_place_ok": true,
+    "passed": false
+  },
+  "avg_tool_calls": 2.42,
+  "avg_latency_ms": 20845.3,
+  "total_input_tokens": 436241,
+  "total_output_tokens": 5357,
+  "estimated_cost_usd": 0.04577,
+  "failures": []
+}
