@@ -284,3 +284,128 @@ async def test_mcp_streamable_http_endpoint(client: httpx.AsyncClient) -> None:
         assert menu_resp.status_code == 200
         assert "Chaat Hub 1" in menu_resp.text
         assert "D0001" in menu_resp.text
+
+
+@pytest.mark.anyio
+async def test_token_revocation_and_security_headers(client: httpx.AsyncClient) -> None:
+    async with client:
+        r = await client.post(
+            "/api/eval/token",
+            json={"diet": "veg", "allergens": [], "city": "Bengaluru"},
+        )
+        assert r.headers.get("x-content-type-options") == "nosniff"
+        assert r.headers.get("x-frame-options") == "DENY"
+        token = r.json()["token"]
+
+        # Logout revokes token
+        out = await client.post("/api/auth/logout", headers={"Authorization": f"Bearer {token}"})
+        assert out.status_code == 200
+        assert out.json()["revoked"] is True
+
+        # Subsequent call with revoked token fails
+        prof = await client.get("/api/profile", headers={"Authorization": f"Bearer {token}"})
+        assert prof.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_profile_change_purges_unsafe_cart_and_confirmations(client: httpx.AsyncClient) -> None:
+    async with client:
+        token = (
+            await client.post("/api/eval/token", json={"diet": "nonveg", "allergens": [], "city": "Bengaluru"})
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with db_session() as conn:
+            nonveg_dish = conn.execute(
+                """
+                SELECT d.id FROM dishes d
+                JOIN restaurants r ON r.id = d.restaurant_id
+                WHERE r.is_open = 1 AND d.veg_type = 'nonveg'
+                LIMIT 1
+                """
+            ).fetchone()["id"]
+
+        await client.post("/api/cart/items", headers=headers, json={"dish_id": nonveg_dish, "quantity": 1})
+        prev = await client.post("/api/orders/preview", headers=headers)
+        conf_id = prev.json()["confirmation_id"]
+
+        # Switch profile to veg -> unsafe item & pending confirmation must be invalidated
+        await client.put("/api/profile", headers=headers, json={"diet": "veg"})
+        cart = (await client.get("/api/cart", headers=headers)).json()
+        assert cart["items"] == []
+
+        place = await client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id})
+        assert place.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_concurrent_order_placement_and_cart_tampering(client: httpx.AsyncClient) -> None:
+    import asyncio
+
+    async with client:
+        token = (
+            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with db_session() as conn:
+            veg_dish = conn.execute(
+                """
+                SELECT d.id FROM dishes d
+                JOIN restaurants r ON r.id = d.restaurant_id
+                WHERE r.is_open = 1 AND d.veg_type = 'veg' AND d.price <= 500
+                LIMIT 1
+                """
+            ).fetchone()["id"]
+
+        await client.post("/api/cart/items", headers=headers, json={"dish_id": veg_dish, "quantity": 1})
+        conf_id = (await client.post("/api/orders/preview", headers=headers)).json()["confirmation_id"]
+
+        # Modify cart after preview -> confirmation_id must fail
+        await client.put(f"/api/cart/items/{veg_dish}", headers=headers, json={"quantity": 2})
+        tampered = await client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id})
+        assert tampered.status_code == 422
+
+        # Fresh preview, then 2 concurrent place_order calls -> exactly 1 succeeds, 1 fails
+        conf_id2 = (await client.post("/api/orders/preview", headers=headers)).json()["confirmation_id"]
+        r1, r2 = await asyncio.gather(
+            client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id2}),
+            client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id2}),
+        )
+        statuses = sorted([r1.status_code, r2.status_code])
+        assert statuses == [200, 422]
+
+
+@pytest.mark.anyio
+async def test_group_order_flow(client: httpx.AsyncClient) -> None:
+    async with client:
+        token = (
+            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with db_session() as conn:
+            veg_dish = conn.execute(
+                """
+                SELECT d.id FROM dishes d
+                JOIN restaurants r ON r.id = d.restaurant_id
+                WHERE r.is_open = 1 AND d.veg_type = 'veg'
+                LIMIT 1
+                """
+            ).fetchone()["id"]
+
+        grp = (await client.post("/api/group-orders", headers=headers, json={})).json()
+        gid = grp["group_id"]
+
+        # Friend adds item without needing host auth
+        added = await client.post(
+            f"/api/group-orders/{gid}/items",
+            json={"participant_name": "Aarav", "dish_id": veg_dish, "quantity": 2},
+        )
+        assert added.status_code == 200
+        assert added.json()["items"][0]["quantity"] == 2
+
+        # Host imports into cart
+        imported = await client.post(f"/api/group-orders/{gid}/import", headers=headers)
+        assert imported.status_code == 200
+        assert imported.json()["item_count"] == 2
