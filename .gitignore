@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+twiggy.db
+twiggy.db-wal
+twiggy.db-shm
+.env
