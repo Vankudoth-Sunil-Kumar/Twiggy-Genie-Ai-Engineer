@@ -107,70 +107,7 @@ $("login-form").addEventListener("submit", async (e) => {
     });
     setToken(data.token);
     closeModal("auth-modal");
-    await // Group Ordering
-let activeGroupId = "";
-
-$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
-
-$("btn-create-group").addEventListener("click", async () => {
-  try {
-    const grp = await api("/api/group-orders", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({}),
-    });
-    activeGroupId = grp.group_id;
-    $("group-id-display").textContent = activeGroupId;
-    $("group-active-box").classList.remove("hidden");
-    renderGroupItems(grp);
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-function renderGroupItems(grp) {
-  if (!grp.items || !grp.items.length) {
-    $("group-items-list").textContent = "No items yet.";
-    return;
-  }
-  $("group-items-list").innerHTML = grp.items
-    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
-    .join("");
-}
-
-$("group-add-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!activeGroupId) return;
-  try {
-    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        participant_name: $("grp-name").value,
-        dish_id: $("grp-dish").value,
-        quantity: Number($("grp-qty").value || 1),
-      }),
-    });
-    renderGroupItems(grp);
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-$("btn-import-group").addEventListener("click", async () => {
-  if (!activeGroupId) return;
-  try {
-    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
-      method: "POST",
-    });
-    renderCart(cart);
-    closeModal("group-modal");
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-bootstrapUser();
+    await bootstrapUser();
   } catch (err) {
     $("auth-error").textContent = err.message;
   }
@@ -197,70 +134,7 @@ $("signup-form").addEventListener("submit", async (e) => {
     });
     setToken(data.token);
     closeModal("auth-modal");
-    await // Group Ordering
-let activeGroupId = "";
-
-$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
-
-$("btn-create-group").addEventListener("click", async () => {
-  try {
-    const grp = await api("/api/group-orders", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({}),
-    });
-    activeGroupId = grp.group_id;
-    $("group-id-display").textContent = activeGroupId;
-    $("group-active-box").classList.remove("hidden");
-    renderGroupItems(grp);
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-function renderGroupItems(grp) {
-  if (!grp.items || !grp.items.length) {
-    $("group-items-list").textContent = "No items yet.";
-    return;
-  }
-  $("group-items-list").innerHTML = grp.items
-    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
-    .join("");
-}
-
-$("group-add-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!activeGroupId) return;
-  try {
-    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        participant_name: $("grp-name").value,
-        dish_id: $("grp-dish").value,
-        quantity: Number($("grp-qty").value || 1),
-      }),
-    });
-    renderGroupItems(grp);
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-$("btn-import-group").addEventListener("click", async () => {
-  if (!activeGroupId) return;
-  try {
-    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
-      method: "POST",
-    });
-    renderCart(cart);
-    closeModal("group-modal");
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-bootstrapUser();
+    await bootstrapUser();
   } catch (err) {
     $("auth-error").textContent = err.message;
   }
@@ -283,70 +157,7 @@ $("quick-form").addEventListener("submit", async (e) => {
     });
     setToken(data.token);
     closeModal("auth-modal");
-    await // Group Ordering
-let activeGroupId = "";
-
-$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
-
-$("btn-create-group").addEventListener("click", async () => {
-  try {
-    const grp = await api("/api/group-orders", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({}),
-    });
-    activeGroupId = grp.group_id;
-    $("group-id-display").textContent = activeGroupId;
-    $("group-active-box").classList.remove("hidden");
-    renderGroupItems(grp);
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-function renderGroupItems(grp) {
-  if (!grp.items || !grp.items.length) {
-    $("group-items-list").textContent = "No items yet.";
-    return;
-  }
-  $("group-items-list").innerHTML = grp.items
-    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
-    .join("");
-}
-
-$("group-add-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!activeGroupId) return;
-  try {
-    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        participant_name: $("grp-name").value,
-        dish_id: $("grp-dish").value,
-        quantity: Number($("grp-qty").value || 1),
-      }),
-    });
-    renderGroupItems(grp);
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-$("btn-import-group").addEventListener("click", async () => {
-  if (!activeGroupId) return;
-  try {
-    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
-      method: "POST",
-    });
-    renderCart(cart);
-    closeModal("group-modal");
-  } catch (err) {
-    alert(err.message);
-  }
-});
-
-bootstrapUser();
+    await bootstrapUser();
   } catch (err) {
     $("auth-error").textContent = err.message;
   }
@@ -354,22 +165,27 @@ bootstrapUser();
 
 $("profile-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const allergens = $("prof-allergens").value.split(",").map((s) => s.trim()).filter(Boolean);
-  const data = await api("/api/profile", {
-    method: "PUT",
-    headers: authHeaders(),
-    body: JSON.stringify({
-      name: $("prof-name").value,
-      city: $("prof-city").value,
-      diet: $("prof-diet").value,
-      address: $("prof-address").value,
-      allergens,
-      default_budget: Number($("prof-budget").value || 500),
-    }),
-  });
-  state.user = data.user;
-  renderAuthUI();
-  closeModal("profile-modal");
+  try {
+    const allergens = $("prof-allergens").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const data = await api("/api/profile", {
+      method: "PUT",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        name: $("prof-name").value,
+        city: $("prof-city").value,
+        diet: $("prof-diet").value,
+        address: $("prof-address").value,
+        allergens,
+        default_budget: Number($("prof-budget").value || 500),
+      }),
+    });
+    state.user = data.user;
+    renderAuthUI();
+    await refreshCart();
+    closeModal("profile-modal");
+  } catch (err) {
+    alert(err.message);
+  }
 });
 
 function renderAuthUI() {
