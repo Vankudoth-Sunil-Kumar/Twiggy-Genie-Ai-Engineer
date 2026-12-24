@@ -2,7 +2,8 @@ const state = {
   token: localStorage.getItem("twiggy_token") || "",
   user: null,
   orderSource: null,
-  pendingConfirmationId: null,
+  activeGroupId: "",
+  latestOrders: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +38,7 @@ function setToken(token) {
   state.token = token;
   if (token) localStorage.setItem("twiggy_token", token);
   else localStorage.removeItem("twiggy_token");
+  updateMcpPanel();
 }
 
 function openModal(id) { $(id).classList.remove("hidden"); }
@@ -44,6 +46,30 @@ function closeModal(id) { $(id).classList.add("hidden"); }
 
 document.querySelectorAll("[data-close]").forEach((btn) => {
   btn.addEventListener("click", () => closeModal(btn.dataset.close));
+});
+
+// Multi-page navigation
+function navigateTo(pageName) {
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.page === pageName);
+  });
+  document.querySelectorAll(".page-view").forEach((view) => {
+    view.classList.toggle("active", view.id === `page-${pageName}`);
+  });
+  if (pageName === "explore" && state.token) {
+    loadRestaurants();
+  }
+  if (pageName === "mcp") {
+    updateMcpPanel();
+    populateProfileForm();
+  }
+  if (pageName === "orders") {
+    renderFullOrders(state.latestOrders);
+  }
+}
+
+document.querySelectorAll(".nav-btn").forEach((btn) => {
+  btn.addEventListener("click", () => navigateTo(btn.dataset.page));
 });
 
 // Auth tabs
@@ -65,32 +91,36 @@ $("btn-logout").addEventListener("click", async () => {
   }
   setToken("");
   state.user = null;
+  state.latestOrders = [];
   if (state.orderSource) state.orderSource.close();
   renderAuthUI();
+  renderCart({ items: [] });
+  renderOrders([]);
 });
 
-$("btn-mcp-info").addEventListener("click", () => {
-  $("mcp-url").textContent = `${window.location.origin}/mcp`;
-  $("mcp-token-display").textContent = state.token || "(sign in first)";
-  openModal("mcp-modal");
-});
+function updateMcpPanel() {
+  if ($("mcp-url")) $("mcp-url").textContent = `${window.location.origin}/mcp`;
+  if ($("mcp-token-display")) $("mcp-token-display").textContent = state.token || "(sign in first)";
+}
+
+function populateProfileForm() {
+  if (!state.user) return;
+  $("prof-name").value = state.user.name || "";
+  $("prof-city").value = state.user.city || "Bengaluru";
+  $("prof-diet").value = state.user.diet || "veg";
+  $("prof-address").value = state.user.address || "";
+  $("prof-allergens").value = (state.user.allergens || []).join(", ");
+  $("prof-budget").value = state.user.default_budget || 500;
+}
 
 $("btn-copy-token").addEventListener("click", async () => {
-  if (!state.token) return;
+  if (!state.token) {
+    openModal("auth-modal");
+    return;
+  }
   await navigator.clipboard.writeText(state.token);
   $("btn-copy-token").textContent = "Copied!";
   setTimeout(() => ($("btn-copy-token").textContent = "Copy Bearer Token"), 1500);
-});
-
-$("btn-profile").addEventListener("click", () => {
-  if (!state.user) return;
-  $("prof-name").value = state.user.name;
-  $("prof-city").value = state.user.city;
-  $("prof-diet").value = state.user.diet;
-  $("prof-address").value = state.user.address;
-  $("prof-allergens").value = (state.user.allergens || []).join(", ");
-  $("prof-budget").value = state.user.default_budget;
-  openModal("profile-modal");
 });
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -165,6 +195,10 @@ $("quick-form").addEventListener("submit", async (e) => {
 
 $("profile-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!state.token) {
+    openModal("auth-modal");
+    return;
+  }
   try {
     const allergens = $("prof-allergens").value.split(",").map((s) => s.trim()).filter(Boolean);
     const data = await api("/api/profile", {
@@ -182,7 +216,7 @@ $("profile-form").addEventListener("submit", async (e) => {
     state.user = data.user;
     renderAuthUI();
     await refreshCart();
-    closeModal("profile-modal");
+    alert("Profile & dietary guardrails saved!");
   } catch (err) {
     alert(err.message);
   }
@@ -191,8 +225,6 @@ $("profile-form").addEventListener("submit", async (e) => {
 function renderAuthUI() {
   const loggedIn = Boolean(state.user);
   $("user-badge").classList.toggle("hidden", !loggedIn);
-  $("btn-profile").classList.toggle("hidden", !loggedIn);
-  $("btn-group-order").classList.toggle("hidden", !loggedIn);
   $("btn-logout").classList.toggle("hidden", !loggedIn);
   $("btn-auth").classList.toggle("hidden", loggedIn);
   if (loggedIn) {
@@ -200,6 +232,8 @@ function renderAuthUI() {
     const allerg = state.user.allergens?.length ? ` • No ${state.user.allergens.join(", ")}` : "";
     $("badge-meta").textContent = `${state.user.city} • ${state.user.diet.toUpperCase()}${allerg}`;
   }
+  updateMcpPanel();
+  populateProfileForm();
 }
 
 async function bootstrapUser() {
@@ -220,7 +254,117 @@ async function bootstrapUser() {
   }
 }
 
-// Cart rendering & actions
+// --- Explore Restaurants & Menus ---
+
+async function loadRestaurants() {
+  if (!state.token) {
+    $("explore-grid").innerHTML = `<div class="card glass empty-card"><p class="muted">Sign in to browse personalized restaurants and ETAs.</p></div>`;
+    return;
+  }
+  const params = new URLSearchParams();
+  if ($("exp-city").value) params.set("city", $("exp-city").value);
+  if ($("exp-cuisine").value) params.set("cuisine", $("exp-cuisine").value);
+  if ($("exp-query").value.trim()) params.set("query", $("exp-query").value.trim());
+  if ($("exp-max-price").value) params.set("max_price", $("exp-max-price").value);
+  if ($("exp-max-eta").value) params.set("max_eta_minutes", $("exp-max-eta").value);
+  if ($("exp-veg").checked) params.set("veg_only", "true");
+  params.set("limit", "24");
+
+  try {
+    const data = await api(`/api/restaurants?${params.toString()}`);
+    renderRestaurants(data.restaurants || []);
+  } catch (err) {
+    $("explore-grid").innerHTML = `<div class="card glass empty-card"><p class="error-text">${escapeHtml(err.message)}</p></div>`;
+  }
+}
+
+function renderRestaurants(list) {
+  const grid = $("explore-grid");
+  if (!list.length) {
+    grid.innerHTML = `<div class="card glass empty-card"><p class="muted">No matching open restaurants found.</p></div>`;
+    return;
+  }
+  grid.innerHTML = list.map((r) => `
+    <div class="rest-card glass">
+      <div>
+        <div class="rest-top">
+          <h3>${escapeHtml(r.name)}</h3>
+          <span class="rating-pill">★ ${Number(r.rating).toFixed(1)}</span>
+        </div>
+        <p class="muted" style="margin-top:4px;">${escapeHtml(r.cuisine)} &bull; ${escapeHtml(r.city)}</p>
+        <p class="muted" style="font-size:12px;margin-top:6px;">${escapeHtml(r.description)}</p>
+      </div>
+      <div>
+        <div class="tag-row" style="margin-bottom:10px;">
+          <span class="tag">ETA ~${Number(r.estimated_eta_minutes)}m</span>
+          <span class="tag">${Number(r.matching_safe_dishes_count)} safe dishes</span>
+          <span class="tag">${escapeHtml(r.open_hours)}</span>
+        </div>
+        <button class="btn btn-primary btn-glow full-width" onclick="openRestaurantMenu('${escapeHtml(r.id)}')">View Menu &amp; Order</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+$("explore-filter-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  loadRestaurants();
+});
+
+window.openRestaurantMenu = async (restaurantId) => {
+  try {
+    const data = await api(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
+    const r = data.restaurant;
+    $("menu-rest-name").textContent = `${r.name} (${r.id})`;
+    $("menu-rest-meta").textContent = `${r.cuisine} • ${r.city} • ★ ${r.rating} • Travel ~${r.travel_minutes}m`;
+    $("menu-dishes-list").innerHTML = (data.dishes || []).map((d) => {
+      const safe = d.safe_for_user;
+      const reason = !d.diet_ok
+        ? `Incompatible with ${state.user?.diet} diet`
+        : d.allergen_conflicts?.length
+          ? `Contains allergen: ${d.allergen_conflicts.join(", ")}`
+          : "Safe for your profile";
+      return `
+        <div class="dish-card ${safe ? "" : "unsafe"}">
+          <div>
+            <div style="display:flex;justify-content:space-between;gap:8px;">
+              <strong>${escapeHtml(d.name)}</strong>
+              <strong>₹${Number(d.price)}</strong>
+            </div>
+            <div class="muted" style="font-size:12px;">
+              ${escapeHtml(d.veg_type).toUpperCase()} &bull; Spice ${Number(d.spice_level)}/5 &bull; ETA ${Number(d.eta_minutes)}m
+            </div>
+            <div class="${safe ? "safety-ok" : "safety-bad"}" style="margin-top:4px;">${escapeHtml(reason)}</div>
+          </div>
+          <button
+            class="btn btn-sm ${safe ? "btn-primary btn-glow" : "btn-ghost"}"
+            onclick="addDishFromExplore('${escapeHtml(d.id)}')"
+          >${safe ? "Add to Cart" : "Try Add (Guardrail)"}</button>
+        </div>
+      `;
+    }).join("");
+    openModal("menu-drawer");
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+window.addDishFromExplore = async (dishId) => {
+  try {
+    const cart = await api("/api/cart/items", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ dish_id: dishId, quantity: 1 }),
+    });
+    renderCart(cart);
+    closeModal("menu-drawer");
+    navigateTo("chat");
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+// --- Cart rendering & actions ---
 async function refreshCart() {
   if (!state.token) return;
   const cart = await api("/api/cart");
@@ -232,7 +376,6 @@ function renderCart(cart) {
   $("btn-clear-cart").classList.toggle("hidden", !cart.items || cart.items.length === 0);
   if (!cart.items || cart.items.length === 0) {
     body.innerHTML = `<p class="muted">Your cart is empty.</p>`;
-    state.pendingConfirmationId = null;
     return;
   }
 
@@ -260,9 +403,9 @@ function renderCart(cart) {
   html += `
     <div class="cart-summary">
       <div style="display:flex;justify-content:space-between;">
-        <span>Total</span><strong>₹${cart.total_amount}</strong>
+        <span>Total</span><strong>₹${Number(cart.total_amount)}</strong>
       </div>
-      <button class="btn btn-primary full-width" onclick="checkoutFromCart()">Preview &amp; Place Order</button>
+      <button class="btn btn-primary btn-glow full-width" onclick="checkoutFromCart()">Preview &amp; Place Order</button>
     </div>`;
   body.innerHTML = html;
 }
@@ -304,18 +447,21 @@ window.checkoutFromCart = async () => {
 };
 
 $("btn-clear-cart").addEventListener("click", async () => {
+  if (!state.token) return;
   const cart = await api("/api/cart", { method: "DELETE" });
   renderCart(cart);
 });
 
-// Live Order SSE
+// --- Live Order SSE & Stepper ---
 function connectOrderStream() {
   if (state.orderSource) state.orderSource.close();
   if (!state.token) return;
   const es = new EventSource(`/api/orders/stream?token=${encodeURIComponent(state.token)}`);
   es.onmessage = (ev) => {
     const data = JSON.parse(ev.data);
-    renderOrders(data.orders || []);
+    state.latestOrders = data.orders || [];
+    renderOrders(state.latestOrders);
+    renderFullOrders(state.latestOrders);
   };
   state.orderSource = es;
 }
@@ -344,6 +490,45 @@ function renderOrders(orders) {
   }).join("");
 }
 
+const ORDER_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+function renderFullOrders(orders) {
+  const container = $("full-orders-list");
+  if (!container) return;
+  if (!state.token) {
+    container.innerHTML = `<div class="card glass empty-card"><p class="muted">Sign in to view your orders.</p></div>`;
+    return;
+  }
+  if (!orders.length) {
+    container.innerHTML = `<div class="card glass empty-card"><p class="muted">No orders placed yet. Ask Genie or browse Restaurants to place your first order!</p></div>`;
+    return;
+  }
+  container.innerHTML = orders.map((o) => {
+    const canCancel = !["OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"].includes(o.status);
+    const curIdx = ORDER_STEPS.indexOf(o.status);
+    const stepperHtml = o.status === "CANCELLED"
+      ? `<div class="warning-banner" style="border-color:var(--red);color:var(--red);">Order Cancelled</div>`
+      : `<div class="stepper">${ORDER_STEPS.map((st, idx) => {
+          const cls = idx < curIdx ? "done" : idx === curIdx ? "current" : "";
+          return `<div class="step-node ${cls}">${st.replace(/_/g, " ")}</div>`;
+        }).join("")}</div>`;
+
+    return `
+      <div class="card glass panel-pad">
+        <div class="order-top">
+          <strong>${escapeHtml(o.order_id)}</strong>
+          <span class="status-badge ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
+        </div>
+        <div><strong>${escapeHtml(o.restaurant_name)}</strong> &bull; ₹${Number(o.total_amount)} &bull; ETA ${Number(o.eta_minutes)}m</div>
+        <div class="muted" style="margin-top:4px;">To: ${escapeHtml(o.delivery_address)}</div>
+        <div class="muted" style="margin-top:4px;">Items: ${o.items.map((i) => `${Number(i.quantity)}x ${escapeHtml(i.name)}`).join(", ")}</div>
+        ${stepperHtml}
+        ${canCancel ? `<button class="btn btn-sm btn-ghost" onclick="cancelOrder('${escapeHtml(o.order_id)}')">Cancel Order</button>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
 window.cancelOrder = async (orderId) => {
   try {
     await api(`/api/orders/${orderId}/cancel`, { method: "POST" });
@@ -352,7 +537,7 @@ window.cancelOrder = async (orderId) => {
   }
 };
 
-// Chat & SSE Streaming
+// --- Chat & SSE Streaming ---
 async function refreshChatHistory() {
   const data = await api("/api/chat/history");
   const container = $("chat-messages");
@@ -493,10 +678,10 @@ document.querySelectorAll(".chip").forEach((chip) => {
 $("btn-clear-chat").addEventListener("click", async () => {
   if (!state.token) return;
   await api("/api/chat/history", { method: "DELETE" });
-  $("chat-messages").innerHTML = `<div class="empty-state"><h3>Chat cleared</h3><p>Ask Genie anything to start a new order.</p></div>`;
+  $("chat-messages").innerHTML = `<div class="empty-state"><div class="hero-3d-badge" aria-hidden="true">🍲</div><h3>Chat cleared</h3><p>Ask Genie anything to start a new order.</p></div>`;
 });
 
-// Bonus: Voice Ordering (Web Speech API)
+// --- Bonus: Voice Ordering (Web Speech API) ---
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRecognition) {
   const rec = new SpeechRecognition();
@@ -519,20 +704,35 @@ if (SpeechRecognition) {
   $("btn-mic").disabled = true;
 }
 
-// Group Ordering
-let activeGroupId = "";
-
-$("btn-group-order").addEventListener("click", () => openModal("group-modal"));
-
+// --- Group Ordering ---
 $("btn-create-group").addEventListener("click", async () => {
+  if (!state.token) {
+    openModal("auth-modal");
+    return;
+  }
   try {
     const grp = await api("/api/group-orders", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({}),
     });
-    activeGroupId = grp.group_id;
-    $("group-id-display").textContent = activeGroupId;
+    state.activeGroupId = grp.group_id;
+    $("group-id-display").textContent = state.activeGroupId;
+    $("group-active-box").classList.remove("hidden");
+    renderGroupItems(grp);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+$("group-join-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const gid = $("grp-join-id").value.trim();
+  if (!gid) return;
+  try {
+    const grp = await api(`/api/group-orders/${encodeURIComponent(gid)}`);
+    state.activeGroupId = grp.group_id;
+    $("group-id-display").textContent = state.activeGroupId;
     $("group-active-box").classList.remove("hidden");
     renderGroupItems(grp);
   } catch (err) {
@@ -546,15 +746,15 @@ function renderGroupItems(grp) {
     return;
   }
   $("group-items-list").innerHTML = grp.items
-    .map((i) => `<div>${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
+    .map((i) => `<div class="order-card">${escapeHtml(i.participant_name)}: ${Number(i.quantity)}x ${escapeHtml(i.name)} (₹${Number(i.line_total)})</div>`)
     .join("");
 }
 
 $("group-add-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!activeGroupId) return;
+  if (!state.activeGroupId) return;
   try {
-    const grp = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/items`, {
+    const grp = await api(`/api/group-orders/${encodeURIComponent(state.activeGroupId)}/items`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -570,13 +770,17 @@ $("group-add-form").addEventListener("submit", async (e) => {
 });
 
 $("btn-import-group").addEventListener("click", async () => {
-  if (!activeGroupId) return;
+  if (!state.token) {
+    openModal("auth-modal");
+    return;
+  }
+  if (!state.activeGroupId) return;
   try {
-    const cart = await api(`/api/group-orders/${encodeURIComponent(activeGroupId)}/import`, {
+    const cart = await api(`/api/group-orders/${encodeURIComponent(state.activeGroupId)}/import`, {
       method: "POST",
     });
     renderCart(cart);
-    closeModal("group-modal");
+    navigateTo("chat");
   } catch (err) {
     alert(err.message);
   }
