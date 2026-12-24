@@ -7,37 +7,49 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <!-- Animated 3D Ambient Background -->
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
   <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
+    <!-- Top Navigation Bar -->
+    <header class="topbar glass">
       <div class="brand">
-        <div class="brand-logo">TG</div>
+        <div class="brand-logo tilt-3d">TG</div>
         <div>
           <h1>Twiggy Genie</h1>
           <span class="subtitle">AI Ordering Assistant &bull; Streamable HTTP MCP</span>
         </div>
       </div>
+
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <button class="nav-btn active" data-page="chat">Genie Chat</button>
+        <button class="nav-btn" data-page="explore">Restaurants</button>
+        <button class="nav-btn" data-page="orders">My Orders</button>
+        <button class="nav-btn" data-page="group">Group Order</button>
+        <button class="nav-btn" data-page="mcp">MCP &amp; Profile</button>
+      </nav>
+
       <div class="topbar-actions">
         <div id="user-badge" class="user-badge hidden">
           <span id="badge-name"></span>
           <span id="badge-meta" class="badge-meta"></span>
         </div>
-        <button id="btn-group-order" class="btn btn-ghost hidden" title="Create or join a group order">Group Order</button>
-        <button id="btn-mcp-info" class="btn btn-ghost" title="View MCP connection details">MCP Token</button>
-        <button id="btn-profile" class="btn btn-ghost hidden">Profile</button>
-        <button id="btn-auth" class="btn btn-primary">Sign In</button>
+        <button id="btn-auth" class="btn btn-primary btn-glow">Sign In</button>
         <button id="btn-logout" class="btn btn-ghost hidden">Logout</button>
       </div>
     </header>
 
-    <!-- Main 2-column Workspace -->
-    <main class="workspace">
-      <!-- Left: Streaming Genie Chat -->
-      <section class="chat-panel card">
+    <!-- PAGE 1: GENIE CHAT + LIVE CART & TRACKER -->
+    <main id="page-chat" class="page-view active workspace">
+      <section class="chat-panel card glass">
         <div class="panel-header">
           <div>
-            <h2>Genie Chat</h2>
-            <p class="muted">Natural-language ordering with live tool-call trace &amp; code-enforced guardrails</p>
+            <h2>Genie AI Chat</h2>
+            <p class="muted">Natural-language ordering with live reasoning, tool-call trace &amp; code guardrails</p>
           </div>
           <div class="chat-controls">
             <label class="voice-toggle" title="Read Genie replies aloud">
@@ -50,8 +62,9 @@
 
         <div id="chat-messages" class="chat-messages">
           <div class="empty-state">
+            <div class="hero-3d-badge" aria-hidden="true">🍲</div>
             <h3>Ask Genie to order food safely</h3>
-            <p>Sign in or create a quick profile to start ordering across 120 restaurants and 3,000 dishes in 6 cities.</p>
+            <p>Sign in or start a quick demo session to order across 120 restaurants and 3,000 dishes in 6 cities.</p>
             <div class="suggestion-chips">
               <button class="chip" data-prompt="Order something spicy under ₹300 that arrives in 30 minutes">Spicy under ₹300 (&lt;30 min)</button>
               <button class="chip" data-prompt="Get me a light lunch">Light lunch</button>
@@ -69,14 +82,13 @@
             placeholder="e.g., Order something spicy under ₹300, no peanuts..."
             autocomplete="off"
           />
-          <button type="submit" id="btn-send" class="btn btn-primary">Send</button>
+          <button type="submit" id="btn-send" class="btn btn-primary btn-glow">Send</button>
         </form>
       </section>
 
-      <!-- Right: Live Cart & Live Order Tracker -->
       <aside class="side-panel">
         <!-- Live Cart -->
-        <section class="card cart-card">
+        <section class="card glass cart-card">
           <div class="panel-header">
             <h2>Live Cart</h2>
             <button id="btn-clear-cart" class="btn btn-sm btn-ghost hidden">Clear</button>
@@ -87,7 +99,7 @@
         </section>
 
         <!-- Live Order Tracker (SSE) -->
-        <section class="card orders-card">
+        <section class="card glass orders-card">
           <div class="panel-header">
             <h2>Live Orders</h2>
             <span class="live-dot" title="Connected to SSE stream">LIVE</span>
@@ -98,11 +110,156 @@
         </section>
       </aside>
     </main>
+
+    <!-- PAGE 2: EXPLORE RESTAURANTS & MENUS -->
+    <section id="page-explore" class="page-view page-container">
+      <div class="page-hero glass card">
+        <div>
+          <h2>Explore Restaurants &amp; Menus</h2>
+          <p class="muted">Browse 120 restaurants across 6 cities with real-time dietary &amp; allergen safety badges.</p>
+        </div>
+        <form id="explore-filter-form" class="filter-bar">
+          <select id="exp-city">
+            <option value="">My City</option>
+            <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+            <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+          </select>
+          <select id="exp-cuisine">
+            <option value="">All Cuisines</option>
+            <option>South Indian</option><option>North Indian</option><option>Biryani</option>
+            <option>Chinese</option><option>Street Food</option><option>Desserts</option>
+            <option>Healthy</option><option>Seafood</option>
+          </select>
+          <input type="text" id="exp-query" placeholder="Search dish or restaurant..." />
+          <input type="number" id="exp-max-price" placeholder="Max ₹" min="50" style="width:95px;" />
+          <input type="number" id="exp-max-eta" placeholder="Max ETA (m)" min="10" style="width:115px;" />
+          <label class="inline-check"><input type="checkbox" id="exp-veg" /> Veg only</label>
+          <button type="submit" class="btn btn-primary btn-glow">Search</button>
+        </form>
+      </div>
+
+      <div id="explore-grid" class="explore-grid">
+        <div class="card glass empty-card"><p class="muted">Sign in to browse personalized restaurants and ETAs.</p></div>
+      </div>
+
+      <!-- Menu Drawer / Section -->
+      <div id="menu-drawer" class="modal hidden">
+        <div class="modal-content modal-wide card glass">
+          <div class="modal-header">
+            <div>
+              <h2 id="menu-rest-name">Restaurant Menu</h2>
+              <p id="menu-rest-meta" class="muted"></p>
+            </div>
+            <button class="btn-close" data-close="menu-drawer">&times;</button>
+          </div>
+          <div id="menu-dishes-list" class="menu-dishes-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: MY ORDERS & LIVE STEPPER -->
+    <section id="page-orders" class="page-view page-container">
+      <div class="page-hero glass card">
+        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+          <div>
+            <h2>My Orders &amp; Live Tracking</h2>
+            <p class="muted">Real-time order simulator: PLACED &rarr; ACCEPTED &rarr; PREPARING &rarr; OUT_FOR_DELIVERY &rarr; DELIVERED</p>
+          </div>
+          <span class="live-dot">SSE LIVE</span>
+        </div>
+      </div>
+      <div id="full-orders-list" class="full-orders-grid">
+        <div class="card glass empty-card"><p class="muted">Sign in to view your orders.</p></div>
+      </div>
+    </section>
+
+    <!-- PAGE 4: GROUP ORDERING -->
+    <section id="page-group" class="page-view page-container">
+      <div class="card glass page-hero">
+        <h2>Group Ordering via Shared Link</h2>
+        <p class="muted">Host a group order, let friends add dishes using the Group ID, then import everything into your cart with your dietary guardrails enforced.</p>
+        <div class="group-actions-row">
+          <button id="btn-create-group" class="btn btn-primary btn-glow">Create New Group Order</button>
+          <form id="group-join-form" class="inline-form">
+            <input type="text" id="grp-join-id" placeholder="Or enter Group ID (grp_...)" required />
+            <button type="submit" class="btn btn-ghost">Load Group</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="group-active-box" class="card glass group-board hidden">
+        <div class="panel-header">
+          <div>
+            <h3>Active Group: <code id="group-id-display"></code></h3>
+            <p class="muted">Share this Group ID with friends so they can add items.</p>
+          </div>
+          <button id="btn-import-group" class="btn btn-primary btn-glow">Import Group Items to My Cart</button>
+        </div>
+        <div class="group-columns">
+          <div id="group-items-list" class="group-items-list">No items yet.</div>
+          <form id="group-add-form" class="auth-form">
+            <h4>Add Item as Participant</h4>
+            <label>Your Name <input type="text" id="grp-name" placeholder="Aarav" required /></label>
+            <label>Dish ID <input type="text" id="grp-dish" placeholder="D0001" required /></label>
+            <label>Quantity <input type="number" id="grp-qty" value="1" min="1" max="20" /></label>
+            <button type="submit" class="btn btn-ghost full-width">Add Item to Group</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 5: MCP CONNECTION & PROFILE SETTINGS -->
+    <section id="page-mcp" class="page-view page-container">
+      <div class="grid-2-responsive">
+        <div class="card glass panel-pad">
+          <h2>Dietary Profile &amp; Guardrails</h2>
+          <p class="muted">Changing your diet or allergens automatically purges unsafe cart items and invalidates pending confirmations.</p>
+          <form id="profile-form" class="auth-form" style="margin-top:14px;">
+            <label>Name <input type="text" id="prof-name" required placeholder="Sign in first" /></label>
+            <div class="grid-2">
+              <label>City
+                <select id="prof-city">
+                  <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+                  <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+                </select>
+              </label>
+              <label>Diet
+                <select id="prof-diet">
+                  <option value="veg">Veg</option>
+                  <option value="jain">Jain</option>
+                  <option value="eggetarian">Eggetarian</option>
+                  <option value="nonveg">Non-Veg</option>
+                </select>
+              </label>
+            </div>
+            <label>Delivery Address <input type="text" id="prof-address" required placeholder="Indiranagar, Bengaluru" /></label>
+            <label>Allergens (comma-separated) <input type="text" id="prof-allergens" placeholder="peanut, dairy, shellfish" /></label>
+            <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" value="500" /></label>
+            <button type="submit" class="btn btn-primary btn-glow full-width">Save Profile &amp; Guardrails</button>
+          </form>
+        </div>
+
+        <div class="card glass panel-pad">
+          <h2>Streamable HTTP MCP Server</h2>
+          <p class="muted">Connect Claude Desktop, Cursor, or MCP Inspector directly to Twiggy's 8 typed MCP tools.</p>
+          <div class="code-box" style="margin-top:14px;">
+            <div><strong>Endpoint:</strong> <code id="mcp-url"></code></div>
+            <div><strong>Transport:</strong> <code>Streamable HTTP</code></div>
+            <div><strong>Header:</strong> <code>Authorization: Bearer <span id="mcp-token-display">(sign in first)</span></code></div>
+          </div>
+          <button id="btn-copy-token" class="btn btn-primary btn-glow full-width" style="margin-top:12px;">Copy Bearer Token</button>
+          <div class="code-box" style="margin-top:14px;">
+            <strong>8 Exposed MCP Tools:</strong>
+            <code>search_restaurants</code>, <code>get_menu</code>, <code>add_to_cart</code>, <code>view_cart</code>, <code>preview_order</code>, <code>place_order</code>, <code>track_order</code>, <code>cancel_order</code>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- Auth Modal -->
   <div id="auth-modal" class="modal hidden">
-    <div class="modal-content card">
+    <div class="modal-content card glass">
       <div class="modal-header">
         <h2 id="auth-title">Sign In to Twiggy Genie</h2>
         <button class="btn-close" data-close="auth-modal">&times;</button>
@@ -116,7 +273,7 @@
       <form id="login-form" class="auth-form">
         <label>Email <input type="email" id="login-email" required placeholder="you@example.com" /></label>
         <label>Password <input type="password" id="login-password" required placeholder="••••••" /></label>
-        <button type="submit" class="btn btn-primary full-width">Log In</button>
+        <button type="submit" class="btn btn-primary btn-glow full-width">Log In</button>
       </form>
 
       <form id="signup-form" class="auth-form hidden">
@@ -142,7 +299,7 @@
         <label>Delivery Address <input type="text" id="signup-address" placeholder="Indiranagar, Bengaluru" /></label>
         <label>Allergens (comma-separated) <input type="text" id="signup-allergens" placeholder="peanut, dairy, shellfish" /></label>
         <label>Default Budget (₹) <input type="number" id="signup-budget" value="500" min="50" /></label>
-        <button type="submit" class="btn btn-primary full-width">Create Account</button>
+        <button type="submit" class="btn btn-primary btn-glow full-width">Create Account</button>
       </form>
 
       <form id="quick-form" class="auth-form hidden">
@@ -165,83 +322,9 @@
         </div>
         <label>Allergens (comma-separated) <input type="text" id="quick-allergens" placeholder="peanut" /></label>
         <label>Budget (₹) <input type="number" id="quick-budget" value="500" min="50" /></label>
-        <button type="submit" class="btn btn-primary full-width">Start Instant Session</button>
+        <button type="submit" class="btn btn-primary btn-glow full-width">Start Instant Session</button>
       </form>
       <p id="auth-error" class="error-text"></p>
-    </div>
-  </div>
-
-  <!-- Profile Modal -->
-  <div id="profile-modal" class="modal hidden">
-    <div class="modal-content card">
-      <div class="modal-header">
-        <h2>Your Profile &amp; Dietary Guardrails</h2>
-        <button class="btn-close" data-close="profile-modal">&times;</button>
-      </div>
-      <form id="profile-form" class="auth-form">
-        <label>Name <input type="text" id="prof-name" required /></label>
-        <div class="grid-2">
-          <label>City
-            <select id="prof-city">
-              <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
-              <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
-            </select>
-          </label>
-          <label>Diet
-            <select id="prof-diet">
-              <option value="veg">Veg</option>
-              <option value="jain">Jain</option>
-              <option value="eggetarian">Eggetarian</option>
-              <option value="nonveg">Non-Veg</option>
-            </select>
-          </label>
-        </div>
-        <label>Delivery Address <input type="text" id="prof-address" required /></label>
-        <label>Allergens (comma-separated) <input type="text" id="prof-allergens" /></label>
-        <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" /></label>
-        <button type="submit" class="btn btn-primary full-width">Save Profile</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Group Order Modal -->
-  <div id="group-modal" class="modal hidden">
-    <div class="modal-content card">
-      <div class="modal-header">
-        <h2>Group Ordering</h2>
-        <button class="btn-close" data-close="group-modal">&times;</button>
-      </div>
-      <p class="muted">Create a shared group order ID so friends can add dishes, then import them into your cart.</p>
-      <button id="btn-create-group" class="btn btn-primary full-width">Create New Group Order</button>
-      <div id="group-active-box" class="code-box hidden">
-        <div><strong>Group ID:</strong> <code id="group-id-display"></code></div>
-        <div id="group-items-list" class="muted">No items yet.</div>
-        <form id="group-add-form" class="auth-form">
-          <div class="grid-2">
-            <label>Your Name <input type="text" id="grp-name" placeholder="Friend" required /></label>
-            <label>Dish ID <input type="text" id="grp-dish" placeholder="D0001" required /></label>
-          </div>
-          <label>Qty <input type="number" id="grp-qty" value="1" min="1" max="20" /></label>
-          <button type="submit" class="btn btn-ghost full-width">Add Item to Group</button>
-        </form>
-        <button id="btn-import-group" class="btn btn-primary full-width">Import Group Items to My Cart</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MCP Info Modal -->
-  <div id="mcp-modal" class="modal hidden">
-    <div class="modal-content card">
-      <div class="modal-header">
-        <h2>MCP Server Connection</h2>
-        <button class="btn-close" data-close="mcp-modal">&times;</button>
-      </div>
-      <p class="muted">Connect Claude Desktop, Cursor, or MCP Inspector to Twiggy's Streamable HTTP MCP endpoint:</p>
-      <div class="code-box">
-        <div><strong>Endpoint:</strong> <code id="mcp-url"></code></div>
-        <div><strong>Header:</strong> <code>Authorization: Bearer <span id="mcp-token-display">(sign in first)</span></code></div>
-      </div>
-      <button id="btn-copy-token" class="btn btn-primary full-width">Copy Bearer Token</button>
     </div>
   </div>
 
