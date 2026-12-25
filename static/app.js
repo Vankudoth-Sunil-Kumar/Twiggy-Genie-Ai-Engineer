@@ -550,6 +550,13 @@ async function refreshChatHistory() {
   }
 }
 
+function formatChatText(text) {
+  let safe = escapeHtml(text);
+  safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  safe = safe.replace(/`([^`]+)`/g, "<code>$1</code>");
+  return safe;
+}
+
 function appendMessage(role, text, toolCalls = []) {
   const container = $("chat-messages");
   const empty = container.querySelector(".empty-state");
@@ -559,22 +566,35 @@ function appendMessage(role, text, toolCalls = []) {
   el.className = `msg ${role}`;
 
   if (role === "model" && toolCalls.length) {
-    const trace = document.createElement("div");
-    trace.className = "tool-trace";
+    const group = createToolGroup(toolCalls.length);
+    const list = group.querySelector(".tool-group-list");
     for (const tc of toolCalls) {
-      trace.appendChild(createToolPill(tc.name, tc.args, tc.result));
+      list.appendChild(createToolPill(tc.name, tc.args, tc.result));
     }
-    el.appendChild(trace);
+    el.appendChild(group);
   }
 
   const textNode = document.createElement("div");
   textNode.className = "msg-text";
-  textNode.textContent = text;
+  textNode.innerHTML = role === "model" ? formatChatText(text) : escapeHtml(text);
   el.appendChild(textNode);
 
   container.appendChild(el);
   container.scrollTop = container.scrollHeight;
   return { el, textNode };
+}
+
+function createToolGroup(count = 0) {
+  const group = document.createElement("details");
+  group.className = "tool-group";
+  const summary = document.createElement("summary");
+  summary.className = "tool-group-summary";
+  summary.textContent = count ? `⚡ ${count} tool call${count > 1 ? "s" : ""} (click to inspect)` : "⚡ Running tools...";
+  group.appendChild(summary);
+  const list = document.createElement("div");
+  list.className = "tool-group-list";
+  group.appendChild(list);
+  return group;
 }
 
 function createToolPill(name, args, result = null) {
@@ -598,9 +618,9 @@ async function sendChatMessage(message) {
   }
   appendMessage("user", message);
   const { el, textNode } = appendMessage("model", "");
-  const traceDiv = document.createElement("div");
-  traceDiv.className = "tool-trace";
-  el.insertBefore(traceDiv, textNode);
+  let toolGroup = null;
+  let toolCount = 0;
+  let rawReply = "";
 
   const typingEl = document.createElement("div");
   typingEl.className = "typing-indicator";
@@ -628,15 +648,18 @@ async function sendChatMessage(message) {
       if (!chunk.startsWith("data: ")) continue;
       const ev = JSON.parse(chunk.slice(6));
       if (ev.type === "reasoning") {
-        typingEl.remove();
-        const rDiv = document.createElement("div");
-        rDiv.className = "reasoning-summary";
-        rDiv.textContent = ev.summary;
-        traceDiv.appendChild(rDiv);
+        typingEl.textContent = "Genie is checking restaurants & guardrails...";
       } else if (ev.type === "tool_call") {
-        typingEl.remove();
+        typingEl.textContent = `Running ${ev.name}...`;
+        if (!toolGroup) {
+          toolGroup = createToolGroup(0);
+          el.insertBefore(toolGroup, typingEl);
+        }
+        toolCount += 1;
+        toolGroup.querySelector(".tool-group-summary").textContent =
+          `⚡ ${toolCount} tool call${toolCount > 1 ? "s" : ""} (click to inspect)`;
         const pill = createToolPill(ev.name, ev.args);
-        traceDiv.appendChild(pill);
+        toolGroup.querySelector(".tool-group-list").appendChild(pill);
         currentPills.push(pill);
       } else if (ev.type === "tool_result") {
         const last = currentPills[currentPills.length - 1];
@@ -649,7 +672,8 @@ async function sendChatMessage(message) {
         renderCart(ev.cart);
       } else if (ev.type === "token") {
         typingEl.remove();
-        textNode.textContent += ev.text;
+        rawReply += ev.text;
+        textNode.innerHTML = formatChatText(rawReply);
       } else if (ev.type === "done") {
         typingEl.remove();
         if ($("tts-toggle").checked && "speechSynthesis" in window) {
