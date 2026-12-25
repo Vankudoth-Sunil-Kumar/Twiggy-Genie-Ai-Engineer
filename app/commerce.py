@@ -695,39 +695,119 @@ def advance_order_statuses(conn: sqlite3.Connection) -> int:
 
 
 def get_user_preferences_summary(conn: sqlite3.Connection, user_id: str) -> dict[str, Any]:
-    """Summarize past orders for preference memory (G2)."""
+    """Summarize past orders + explicit user preference memory controls (Bonus B)."""
+    pref_row = conn.execute(
+        "SELECT favorite_cuisines_json, preferred_spice_level, memory_enabled FROM user_preferences WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    memory_enabled = bool(pref_row["memory_enabled"]) if pref_row else True
+    explicit_cuisines = json.loads(pref_row["favorite_cuisines_json"]) if pref_row else []
+    explicit_spice = pref_row["preferred_spice_level"] if pref_row else None
+
+    if not memory_enabled:
+        return {
+            "memory_enabled": False,
+            "past_orders_count": 0,
+            "favorite_restaurants": [],
+            "frequent_dishes": [],
+            "favorite_cuisines": explicit_cuisines,
+            "preferred_spice_level": explicit_spice,
+        }
+
     rows = conn.execute(
-        "SELECT restaurant_id, restaurant_name, items_json FROM orders WHERE user_id = ? AND status != 'CANCELLED' ORDER BY created_at DESC LIMIT 10",
+        """
+        SELECT o.restaurant_id, o.restaurant_name, o.items_json, r.cuisine
+        FROM orders o
+        LEFT JOIN restaurants r ON r.id = o.restaurant_id
+        WHERE o.user_id = ? AND o.status != 'CANCELLED'
+        ORDER BY o.created_at DESC LIMIT 15
+        """,
         (user_id,),
     ).fetchall()
-    if not rows:
-        return {"past_orders_count": 0, "favorite_restaurants": [], "frequent_dishes": []}
 
     rest_counts: dict[str, int] = {}
     dish_counts: dict[str, int] = {}
+    cuisine_counts: dict[str, int] = {}
+    spice_sum = 0
+    spice_n = 0
+
     for r in rows:
         r_label = f"{r['restaurant_name']} ({r['restaurant_id']})"
         rest_counts[r_label] = rest_counts.get(r_label, 0) + 1
+        if r["cuisine"]:
+            cuisine_counts[r["cuisine"]] = cuisine_counts.get(r["cuisine"], 0) + 1
         for item in json.loads(r["items_json"]):
             d_label = f"{item['name']} ({item['dish_id']})"
-            dish_counts[d_label] = dish_counts.get(d_label, 0) + item.get("quantity", 1)
+            qty = item.get("quantity", 1)
+            dish_counts[d_label] = dish_counts.get(d_label, 0) + qty
+            if item.get("spice_level") is not None:
+                spice_sum += int(item["spice_level"]) * qty
+                spice_n += qty
+
+    inferred_cuisines = [c for c, _ in sorted(cuisine_counts.items(), key=lambda x: -x[1])[:3]]
+    inferred_spice = round(spice_sum / spice_n) if spice_n else None
 
     return {
+        "memory_enabled": True,
         "past_orders_count": len(rows),
         "favorite_restaurants": sorted(rest_counts.items(), key=lambda x: -x[1])[:3],
         "frequent_dishes": sorted(dish_counts.items(), key=lambda x: -x[1])[:5],
+        "favorite_cuisines": explicit_cuisines or inferred_cuisines,
+        "preferred_spice_level": explicit_spice if explicit_spice is not None else inferred_spice,
     }
+
+
+def update_user_preferences(
+    conn: sqlite3.Connection,
+    user_id: str,
+    *,
+    favorite_cuisines: list[str] | None = None,
+    preferred_spice_level: int | None = None,
+    memory_enabled: bool | None = None,
+) -> dict[str, Any]:
+    """Update user-controlled preference memory settings."""
+    existing = conn.execute("SELECT * FROM user_preferences WHERE user_id = ?", (user_id,)).fetchone()
+    cuisines_json = (
+        json.dumps([c.strip() for c in favorite_cuisines if c.strip()])
+        if favorite_cuisines is not None
+        else (existing["favorite_cuisines_json"] if existing else "[]")
+    )
+    spice = (
+        max(1, min(5, int(preferred_spice_level)))
+        if preferred_spice_level is not None
+        else (existing["preferred_spice_level"] if existing else None)
+    )
+    mem = (
+        (1 if memory_enabled else 0)
+        if memory_enabled is not None
+        else (existing["memory_enabled"] if existing else 1)
+    )
+    now = _now_iso()
+    conn.execute(
+        """
+        INSERT INTO user_preferences (user_id, favorite_cuisines_json, preferred_spice_level, memory_enabled, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            favorite_cuisines_json = excluded.favorite_cuisines_json,
+            preferred_spice_level = excluded.preferred_spice_level,
+            memory_enabled = excluded.memory_enabled,
+            updated_at = excluded.updated_at
+        """,
+        (user_id, cuisines_json, spice, mem, now),
+    )
+    return get_user_preferences_summary(conn, user_id)
 
 
 # --- Bonus: Group Ordering via Shared Links ---
 
 
 def create_group_order(conn: sqlite3.Connection, user: dict[str, Any], restaurant_id: str | None = None) -> dict[str, Any]:
-    """Create a shareable group order session hosted by the user."""
-    group_id = f"grp_{uuid.uuid4().hex[:10]}"
+    """Create an unguessable, 24-hour expiring group order session hosted by the user."""
+    group_id = f"grp_{uuid.uuid4().hex[:16]}"
+    expires_at = time.time() + 24 * 3600
     conn.execute(
-        "INSERT INTO group_orders (id, host_user_id, restaurant_id, status, created_at) VALUES (?, ?, ?, 'OPEN', ?)",
-        (group_id, user["id"], restaurant_id, _now_iso()),
+        "INSERT INTO group_orders (id, host_user_id, restaurant_id, status, expires_at, created_at) VALUES (?, ?, ?, 'OPEN', ?, ?)",
+        (group_id, user["id"], restaurant_id, expires_at, _now_iso()),
     )
     return get_group_order(conn, group_id)
 
@@ -737,6 +817,10 @@ def get_group_order(conn: sqlite3.Connection, group_id: str) -> dict[str, Any]:
     grp = conn.execute("SELECT * FROM group_orders WHERE id = ?", (group_id.strip(),)).fetchone()
     if not grp:
         raise CommerceError(f"Group order '{group_id}' not found.")
+    exp = grp["expires_at"] if "expires_at" in grp.keys() else 0
+    if exp and time.time() > exp and grp["status"] == "OPEN":
+        conn.execute("UPDATE group_orders SET status = 'EXPIRED' WHERE id = ?", (grp["id"],))
+        grp = conn.execute("SELECT * FROM group_orders WHERE id = ?", (grp["id"],)).fetchone()
     rows = conn.execute(
         """
         SELECT gi.id, gi.participant_name, gi.dish_id, gi.quantity, d.name, d.price, d.veg_type,
@@ -772,6 +856,15 @@ def get_group_order(conn: sqlite3.Connection, group_id: str) -> dict[str, Any]:
         "total_amount": sum(i["line_total"] for i in items),
         "items": items,
     }
+
+
+def close_group_order(conn: sqlite3.Connection, user: dict[str, Any], group_id: str) -> dict[str, Any]:
+    """Revoke/close a group order (host only)."""
+    grp = get_group_order(conn, group_id)
+    if grp["host_user_id"] != user["id"]:
+        raise CommerceError("Only the group order host can close this group order.")
+    conn.execute("UPDATE group_orders SET status = 'CLOSED' WHERE id = ?", (grp["group_id"],))
+    return get_group_order(conn, grp["group_id"])
 
 
 def add_group_order_item(
