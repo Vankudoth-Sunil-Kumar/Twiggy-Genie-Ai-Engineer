@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=5" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
   <!-- Interactive 3D Particle & Aurora Canvas -->
@@ -252,8 +252,19 @@
               </div>
               <label>Delivery Address <input type="text" id="prof-address" required placeholder="Indiranagar, Bengaluru" /></label>
               <label>Allergens (comma-separated) <input type="text" id="prof-allergens" placeholder="peanut, dairy, shellfish" /></label>
-              <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" value="500" /></label>
-              <button type="submit" class="btn btn-primary btn-glow full-width">Save Profile &amp; Guardrails</button>
+            <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" value="500" /></label>
+            <div class="pref-box">
+              <div class="pref-header">
+                <strong>Preference Memory</strong>
+                <label class="inline-check"><input type="checkbox" id="pref-mem-enabled" checked /> Enable</label>
+              </div>
+              <div class="grid-2">
+                <label>Favorite Cuisines <input type="text" id="pref-cuisines" placeholder="South Indian, Biryani" /></label>
+                <label>Preferred Spice (1-5) <input type="number" id="pref-spice" min="1" max="5" placeholder="3" /></label>
+              </div>
+              <div id="pref-learned" class="muted" style="font-size:12px;"></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-glow full-width">Save Profile &amp; Preferences</button>
             </form>
           </div>
 
@@ -274,6 +285,32 @@
         </div>
       </div>
     </section>
+
+    <!-- Mobile Floating Cart Bar & Bottom Navigation -->
+    <div id="mobile-cart-bar" class="mobile-cart-bar hidden" role="region" aria-label="Mobile Cart Summary">
+      <button id="btn-open-mobile-cart" class="btn btn-primary btn-glow full-width">
+        <span id="mobile-cart-summary">Cart (0) • ₹0</span>
+      </button>
+    </div>
+
+    <nav class="mobile-bottom-nav glass-bar" aria-label="Mobile Navigation">
+      <button class="nav-btn active" data-page="chat">💬<span>Chat</span></button>
+      <button class="nav-btn" data-page="explore">🍽️<span>Explore</span></button>
+      <button class="nav-btn" data-page="orders">📦<span>Orders</span></button>
+      <button class="nav-btn" data-page="group">👥<span>Group</span></button>
+      <button class="nav-btn" data-page="mcp">⚙️<span>Profile</span></button>
+    </nav>
+  </div>
+
+  <!-- Mobile Cart Sheet Modal -->
+  <div id="mobile-cart-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-cart-title">
+    <div class="modal-content glass-panel">
+      <div class="modal-header">
+        <h2 id="mobile-cart-title" class="gradient-text">Your Cart</h2>
+        <button class="btn-close" data-close="mobile-cart-modal" aria-label="Close Cart">&times;</button>
+      </div>
+      <div id="mobile-cart-body" class="card-scroll-body" style="max-height:60dvh;"></div>
+    </div>
   </div>
 
   <!-- Auth Modal -->
@@ -347,6 +384,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>
