@@ -86,6 +86,12 @@ class GroupOrderItemRequest(BaseModel):
     quantity: int = Field(default=1, ge=1, le=20)
 
 
+class PreferencesUpdateRequest(BaseModel):
+    favorite_cuisines: list[str] | None = None
+    preferred_spice_level: int | None = Field(default=None, ge=1, le=5)
+    memory_enabled: bool | None = None
+
+
 # --- Rate limiter for /api/eval/token ---
 
 _eval_rate_buckets: dict[str, deque[float]] = defaultdict(deque)
@@ -550,6 +556,27 @@ def clear_chat_history(
     return {"status": "cleared"}
 
 
+@fastapi_app.get("/api/preferences")
+def api_get_preferences(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+    with db_session() as conn:
+        return commerce.get_user_preferences_summary(conn, user["id"])
+
+
+@fastapi_app.put("/api/preferences")
+def api_update_preferences(
+    req: PreferencesUpdateRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    with db_session() as conn:
+        return commerce.update_user_preferences(
+            conn,
+            user["id"],
+            favorite_cuisines=req.favorite_cuisines,
+            preferred_spice_level=req.preferred_spice_level,
+            memory_enabled=req.memory_enabled,
+        )
+
+
 # --- Bonus: Group Ordering via Shared Links ---
 
 
@@ -596,6 +623,18 @@ def api_import_group_order(
             return commerce.import_group_order_to_cart(conn, user, group_id)
     except commerce.GuardrailError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except commerce.CommerceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@fastapi_app.post("/api/group-orders/{group_id}/close")
+def api_close_group_order(
+    group_id: str,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    try:
+        with db_session() as conn:
+            return commerce.close_group_order(conn, user, group_id)
     except commerce.CommerceError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
