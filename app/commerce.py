@@ -66,6 +66,32 @@ def compute_travel_minutes(user: dict[str, Any], restaurant_lat: float, restaura
     return max(5, round(dist_km * 3.0))
 
 
+def compute_delivery_fee(subtotal: int, travel_minutes: int) -> int:
+    """Compute backend delivery fee (free above ₹499, otherwise distance-scaled ₹15–₹49)."""
+    if subtotal <= 0 or subtotal >= 499:
+        return 0
+    return min(49, max(15, 10 + travel_minutes))
+
+
+ALLOWED_ORDER_TRANSITIONS: dict[str, set[str]] = {
+    "PLACED": {"ACCEPTED", "CANCELLED"},
+    "ACCEPTED": {"PREPARING", "CANCELLED"},
+    "PREPARING": {"OUT_FOR_DELIVERY", "CANCELLED"},
+    "OUT_FOR_DELIVERY": {"DELIVERED"},
+    "DELIVERED": set(),
+    "CANCELLED": set(),
+}
+
+
+def validate_order_transition(current_status: str, target_status: str) -> None:
+    """Validate an order status transition against ALLOWED_ORDER_TRANSITIONS."""
+    allowed = ALLOWED_ORDER_TRANSITIONS.get(current_status, set())
+    if target_status not in allowed:
+        raise CommerceError(
+            f"Invalid order state transition: '{current_status}' -> '{target_status}'."
+        )
+
+
 def dish_matches_diet(veg_type: str, jain_friendly: bool, user_diet: str) -> bool:
     """Check whether a dish satisfies the user's dietary restriction."""
     if user_diet == "veg":
@@ -277,6 +303,8 @@ def view_cart(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, Any]:
             "items": [],
             "restaurant_id": None,
             "restaurant_name": None,
+            "subtotal": 0,
+            "delivery_fee": 0,
             "total_amount": 0,
             "item_count": 0,
             "eta_minutes": 0,
@@ -286,11 +314,11 @@ def view_cart(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, Any]:
     travel_min = compute_travel_minutes(user, rows[0]["lat"], rows[0]["lng"])
     max_prep = max(row["prep_minutes"] for row in rows)
     items = []
-    total = 0
+    subtotal = 0
     count = 0
     for row in rows:
         line_total = row["price"] * row["quantity"]
-        total += line_total
+        subtotal += line_total
         count += row["quantity"]
         items.append(
             {
@@ -305,11 +333,16 @@ def view_cart(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
+    delivery_fee = compute_delivery_fee(subtotal, travel_min)
+    total = subtotal + delivery_fee
+
     return {
         "items": items,
         "restaurant_id": rows[0]["restaurant_id"],
         "restaurant_name": rows[0]["restaurant_name"],
         "restaurant_is_open": bool(rows[0]["is_open"]),
+        "subtotal": subtotal,
+        "delivery_fee": delivery_fee,
         "total_amount": total,
         "item_count": count,
         "eta_minutes": max_prep + travel_min,
@@ -462,6 +495,8 @@ def preview_order(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, A
         "restaurant_id": cart["restaurant_id"],
         "restaurant_name": cart["restaurant_name"],
         "items": cart["items"],
+        "subtotal": cart["subtotal"],
+        "delivery_fee": cart["delivery_fee"],
         "total_amount": cart["total_amount"],
         "eta_minutes": cart["eta_minutes"],
         "delivery_address": user["address"],
@@ -547,8 +582,9 @@ def place_order(
         """
         INSERT INTO orders (
             id, user_id, restaurant_id, restaurant_name, items_json,
-            total_amount, delivery_address, eta_minutes, status, confirmation_id, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PLACED', ?, ?, ?)
+            subtotal, delivery_fee, total_amount, delivery_address, eta_minutes,
+            status, confirmation_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PLACED', ?, ?, ?)
         """,
         (
             order_id,
@@ -556,6 +592,8 @@ def place_order(
             cart["restaurant_id"],
             cart["restaurant_name"],
             json.dumps(cart["items"]),
+            cart["subtotal"],
+            cart["delivery_fee"],
             cart["total_amount"],
             user["address"],
             cart["eta_minutes"],
@@ -574,6 +612,8 @@ def _format_order(row: sqlite3.Row) -> dict[str, Any]:
         "restaurant_id": row["restaurant_id"],
         "restaurant_name": row["restaurant_name"],
         "items": json.loads(row["items_json"]),
+        "subtotal": row["subtotal"] if "subtotal" in row.keys() else row["total_amount"],
+        "delivery_fee": row["delivery_fee"] if "delivery_fee" in row.keys() else 0,
         "total_amount": row["total_amount"],
         "delivery_address": row["delivery_address"],
         "eta_minutes": row["eta_minutes"],
@@ -619,8 +659,7 @@ def cancel_order(conn: sqlite3.Connection, user: dict[str, Any], *, order_id: st
     if not row:
         raise CommerceError(f"Order '{order_id}' not found.")
 
-    if row["status"] in ("OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"):
-        raise CommerceError(f"Cannot cancel order '{order_id}' because its status is '{row['status']}'.")
+    validate_order_transition(row["status"], "CANCELLED")
 
     now = _now_iso()
     conn.execute(
