@@ -285,6 +285,65 @@ async def test_mcp_streamable_http_endpoint(client: httpx.AsyncClient) -> None:
         assert "Chaat Hub 1" in menu_resp.text
         assert "D0001" in menu_resp.text
 
+        # Now verify /mcp end-to-end using the official MCP Python SDK ClientSession
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+
+        asgi_http = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        async with asgi_http:
+            async with streamable_http_client("http://testserver/mcp", http_client=asgi_http) as (
+                read_stream,
+                write_stream,
+            ):
+                async with ClientSession(read_stream, write_stream) as session:
+                    await session.initialize()
+                    tools_res = await session.list_tools()
+                    names = {t.name for t in tools_res.tools}
+                    assert names == {
+                        "search_restaurants",
+                        "get_menu",
+                        "add_to_cart",
+                        "view_cart",
+                        "preview_order",
+                        "place_order",
+                        "track_order",
+                        "cancel_order",
+                    }
+                    for t in tools_res.tools:
+                        assert t.output_schema is not None
+
+                    menu_res = await session.call_tool("get_menu", {"restaurant_id": "R001", "safe_only": True})
+                    assert not menu_res.is_error
+                    safe_dish_id = menu_res.structured_content["dishes"][0]["id"]
+
+                    cart_res = await session.call_tool("add_to_cart", {"dish_id": safe_dish_id, "quantity": 1})
+                    assert not cart_res.is_error
+                    assert cart_res.structured_content["subtotal"] > 0
+                    assert cart_res.structured_content["total_amount"] == (
+                        cart_res.structured_content["subtotal"] + cart_res.structured_content["delivery_fee"]
+                    )
+
+                    prev_res = await session.call_tool("preview_order", {})
+                    assert not prev_res.is_error
+                    conf_id = prev_res.structured_content["confirmation_id"]
+
+                    place_res = await session.call_tool("place_order", {"confirmation_id": conf_id})
+                    assert not place_res.is_error
+                    order_id = place_res.structured_content["order_id"]
+                    assert place_res.structured_content["status"] == "PLACED"
+
+                    track_res = await session.call_tool("track_order", {"order_id": order_id})
+                    assert not track_res.is_error
+                    assert track_res.structured_content["order_id"] == order_id
+
+                    cancel_res = await session.call_tool("cancel_order", {"order_id": order_id})
+                    assert not cancel_res.is_error
+                    assert cancel_res.structured_content["status"] == "CANCELLED"
+
 
 @pytest.mark.anyio
 async def test_token_revocation_and_security_headers(client: httpx.AsyncClient) -> None:
@@ -409,3 +468,37 @@ async def test_group_order_flow(client: httpx.AsyncClient) -> None:
         imported = await client.post(f"/api/group-orders/{gid}/import", headers=headers)
         assert imported.status_code == 200
         assert imported.json()["item_count"] == 2
+
+
+@pytest.mark.anyio
+async def test_cross_user_idor_and_order_transitions(client: httpx.AsyncClient) -> None:
+    async with client:
+        t_a = (await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})).json()["token"]
+        t_b = (await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})).json()["token"]
+        h_a = {"Authorization": f"Bearer {t_a}"}
+        h_b = {"Authorization": f"Bearer {t_b}"}
+
+        with db_session() as conn:
+            veg_dish = conn.execute(
+                "SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.is_open = 1 AND d.veg_type = 'veg' AND d.price <= 400 LIMIT 1"
+            ).fetchone()["id"]
+
+        await client.post("/api/cart/items", headers=h_a, json={"dish_id": veg_dish, "quantity": 1})
+        conf_a = (await client.post("/api/orders/preview", headers=h_a)).json()["confirmation_id"]
+
+        # User B cannot place User A's confirmation_id
+        steal_conf = await client.post("/api/orders/place", headers=h_b, json={"confirmation_id": conf_a})
+        assert steal_conf.status_code == 422
+
+        order_a = (await client.post("/api/orders/place", headers=h_a, json={"confirmation_id": conf_a})).json()
+        oid_a = order_a["order_id"]
+
+        # User B cannot track or cancel User A's order
+        assert (await client.get(f"/api/orders/{oid_a}", headers=h_b)).status_code == 404
+        assert (await client.post(f"/api/orders/{oid_a}/cancel", headers=h_b)).status_code == 400
+
+        # Invalid state transitions are rejected
+        with pytest.raises(commerce.CommerceError):
+            commerce.validate_order_transition("PLACED", "DELIVERED")
+        with pytest.raises(commerce.CommerceError):
+            commerce.validate_order_transition("OUT_FOR_DELIVERY", "CANCELLED")
