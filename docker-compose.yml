@@ -1,0 +1,15 @@
+services:
+  twiggy-genie:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      - TWIGGY_DB_PATH=/data/twiggy.db
+    volumes:
+      - twiggy_data:/data
+    restart: unless-stopped
+
+volumes:
+  twiggy_data:
