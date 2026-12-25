@@ -639,6 +639,10 @@ async function sendChatMessage(message) {
       headers: authHeaders(),
       body: JSON.stringify({ message: cleanMsg }),
     });
+    if (!res.ok || !res.body) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || `Server error (${res.status})`);
+    }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -694,6 +698,9 @@ async function sendChatMessage(message) {
         $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
       }
     }
+  } catch (err) {
+    typingEl.remove();
+    textNode.textContent = `Error: ${err.message}`;
   } finally {
     state.isSending = false;
     $("btn-send").disabled = false;
@@ -728,7 +735,7 @@ if (SpeechRecognition) {
   rec.maxAlternatives = 1;
 
   let isRecording = false;
-  let handledCurrentUtterance = false;
+  let finalTranscript = "";
 
   $("btn-mic").addEventListener("click", () => {
     if (isRecording) {
@@ -736,34 +743,36 @@ if (SpeechRecognition) {
       return;
     }
     if (state.isSending) return;
-    handledCurrentUtterance = false;
+    finalTranscript = "";
     isRecording = true;
     $("btn-mic").classList.add("recording");
     rec.start();
   });
 
   rec.onresult = (event) => {
-    if (handledCurrentUtterance) return;
-    const result = event.results?.[event.resultIndex || 0];
-    if (!result || !result.isFinal) return;
-    const transcript = (result[0]?.transcript || "").trim();
-    if (!transcript) return;
-
-    handledCurrentUtterance = true;
-    isRecording = false;
-    $("btn-mic").classList.remove("recording");
-    try { rec.stop(); } catch {}
-    $("chat-input").value = "";
-    sendChatMessage(transcript);
+    let combined = "";
+    for (let i = 0; i < event.results.length; i++) {
+      combined += event.results[i][0].transcript + " ";
+    }
+    finalTranscript = combined.trim();
+    $("chat-input").value = finalTranscript;
   };
 
   rec.onerror = () => {
     isRecording = false;
+    finalTranscript = "";
     $("btn-mic").classList.remove("recording");
   };
+
   rec.onend = () => {
     isRecording = false;
     $("btn-mic").classList.remove("recording");
+    const toSend = finalTranscript.trim();
+    finalTranscript = "";
+    if (toSend) {
+      $("chat-input").value = "";
+      sendChatMessage(toSend);
+    }
   };
 } else {
   $("btn-mic").title = "Speech recognition not supported in this browser";
