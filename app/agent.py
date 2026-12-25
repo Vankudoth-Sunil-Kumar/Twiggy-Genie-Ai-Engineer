@@ -15,6 +15,7 @@ from google.genai import types
 from app import commerce
 from app.config import GEMINI_MODEL
 from app.db import db_session
+from app.mcp_server import invoke_mcp_tool
 
 
 def _time_of_day_hint() -> str:
@@ -297,12 +298,12 @@ async def run_agent_stream(
                 )
                 break
             except Exception as exc:
-                msg = str(exc)
+                msg = f"{type(exc).__name__}: {exc}"
                 if "429" in msg and attempt < 3:
                     await asyncio.sleep(20 * (attempt + 1))
                     continue
                 if (
-                    any(k in msg for k in ("500", "502", "503", "504", "UNAVAILABLE", "ReadError", "ConnectError", "Timeout", "10054"))
+                    any(k in msg for k in ("500", "502", "503", "504", "UNAVAILABLE", "ReadError", "ConnectError", "RemoteProtocolError", "disconnected", "SSL", "Timeout", "UNEXPECTED_EOF", "10054"))
                     and attempt < 3
                 ):
                     await asyncio.sleep(2 ** (attempt + 1))
@@ -334,8 +335,8 @@ async def run_agent_stream(
             fn_args = dict(fc.args or {})
             yield {"type": "tool_call", "name": fn_name, "args": fn_args}
 
-            with db_session(immediate=(fn_name == "place_order")) as conn:
-                result = _execute_tool(conn, user, fn_name, fn_args)
+            result = await invoke_mcp_tool(user, fn_name, fn_args)
+            with db_session() as conn:
                 cart_snapshot = commerce.view_cart(conn, user)
 
             trace_entry = {"name": fn_name, "args": fn_args, "result": result}
