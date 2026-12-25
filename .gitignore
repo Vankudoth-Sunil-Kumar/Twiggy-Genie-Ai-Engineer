@@ -5,3 +5,4 @@ twiggy.db
 twiggy.db-wal
 twiggy.db-shm
 .env
+tests/responsive_screenshots/
