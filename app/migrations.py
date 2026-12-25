@@ -45,3 +45,13 @@ def run_migrations(conn: sqlite3.Connection) -> None:
             "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
             (2, "orders_subtotal_and_delivery_fee", datetime.now(timezone.utc).isoformat()),
         )
+
+    # Migration 3: Add expires_at to group_orders
+    if 3 not in applied:
+        grp_cols = [r["name"] for r in conn.execute("PRAGMA table_info(group_orders)").fetchall()]
+        if grp_cols and "expires_at" not in grp_cols:
+            conn.execute("ALTER TABLE group_orders ADD COLUMN expires_at REAL NOT NULL DEFAULT 0;")
+        conn.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
+            (3, "group_orders_expires_at", datetime.now(timezone.utc).isoformat()),
+        )
