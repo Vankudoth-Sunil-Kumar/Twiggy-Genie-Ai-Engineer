@@ -63,6 +63,7 @@ function navigateTo(pageName) {
   if (pageName === "mcp") {
     updateMcpPanel();
     populateProfileForm();
+    loadPreferences();
   }
   if (pageName === "orders") {
     renderFullOrders(state.latestOrders);
@@ -216,8 +217,9 @@ $("profile-form").addEventListener("submit", async (e) => {
     });
     state.user = data.user;
     renderAuthUI();
+    await savePreferences();
     await refreshCart();
-    alert("Profile & dietary guardrails saved!");
+    alert("Profile, guardrails & preferences saved!");
   } catch (err) {
     alert(err.message);
   }
@@ -237,6 +239,38 @@ function renderAuthUI() {
   populateProfileForm();
 }
 
+async function loadPreferences() {
+  if (!state.token) return;
+  try {
+    const pref = await api("/api/preferences");
+    if ($("pref-mem-enabled")) $("pref-mem-enabled").checked = pref.memory_enabled !== false;
+    if ($("pref-cuisines")) $("pref-cuisines").value = (pref.favorite_cuisines || []).join(", ");
+    if ($("pref-spice")) $("pref-spice").value = pref.preferred_spice_level || "";
+    if ($("pref-learned")) {
+      const favs = (pref.favorite_restaurants || []).map(([n, c]) => `${n} (${c}x)`).join(", ");
+      $("pref-learned").textContent = pref.past_orders_count
+        ? `Learned from ${pref.past_orders_count} order(s): ${favs || "building profile"}`
+        : "No past orders yet. Preferences will adapt as you order.";
+    }
+  } catch {}
+}
+
+async function savePreferences() {
+  if (!state.token) return;
+  const cuisines = ($("pref-cuisines")?.value || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const spiceRaw = $("pref-spice")?.value;
+  await api("/api/preferences", {
+    method: "PUT",
+    headers: authHeaders(),
+    body: JSON.stringify({
+      memory_enabled: Boolean($("pref-mem-enabled")?.checked),
+      favorite_cuisines: cuisines,
+      preferred_spice_level: spiceRaw ? Number(spiceRaw) : null,
+    }),
+  });
+  await loadPreferences();
+}
+
 async function bootstrapUser() {
   if (!state.token) {
     renderAuthUI();
@@ -246,7 +280,7 @@ async function bootstrapUser() {
     const data = await api("/api/profile");
     state.user = data.user;
     renderAuthUI();
-    await Promise.all([refreshCart(), refreshChatHistory()]);
+    await Promise.all([refreshCart(), refreshChatHistory(), loadPreferences()]);
     connectOrderStream();
   } catch {
     setToken("");
@@ -376,10 +410,21 @@ async function refreshCart() {
 
 function renderCart(cart) {
   const body = $("cart-body");
-  $("btn-clear-cart").classList.toggle("hidden", !cart.items || cart.items.length === 0);
-  if (!cart.items || cart.items.length === 0) {
-    body.innerHTML = `<p class="muted">Your cart is empty.</p>`;
+  const mobileBody = $("mobile-cart-body");
+  const mobileBar = $("mobile-cart-bar");
+  const hasItems = Boolean(cart.items && cart.items.length > 0);
+  $("btn-clear-cart").classList.toggle("hidden", !hasItems);
+  if (mobileBar) mobileBar.classList.toggle("hidden", !hasItems);
+
+  if (!hasItems) {
+    const emptyHtml = `<p class="muted">Your cart is empty.</p>`;
+    body.innerHTML = emptyHtml;
+    if (mobileBody) mobileBody.innerHTML = emptyHtml;
     return;
+  }
+
+  if ($("mobile-cart-summary")) {
+    $("mobile-cart-summary").textContent = `View Cart (${Number(cart.item_count)} item${cart.item_count > 1 ? "s" : ""}) • ₹${Number(cart.total_amount)}`;
   }
 
   let html = `<div class="muted" style="margin-bottom:8px;">From <strong>${escapeHtml(cart.restaurant_name)}</strong> &bull; ETA ${Number(cart.eta_minutes)} min</div>`;
@@ -403,14 +448,27 @@ function renderCart(cart) {
     html += `<div class="warning-banner">High-value order (&gt; ₹2,000). Explicit re-confirmation required.</div>`;
   }
 
+  const fee = Number(cart.delivery_fee || 0);
+  const sub = Number(cart.subtotal || cart.total_amount);
   html += `
     <div class="cart-summary">
+      <div style="display:flex;justify-content:space-between;" class="muted">
+        <span>Subtotal</span><span>₹${sub}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;" class="muted">
+        <span>Delivery Fee</span><span>${fee === 0 ? "FREE" : "₹" + fee}</span>
+      </div>
       <div style="display:flex;justify-content:space-between;">
         <span>Total</span><strong>₹${Number(cart.total_amount)}</strong>
       </div>
       <button class="btn btn-primary btn-glow full-width" onclick="checkoutFromCart()">Preview &amp; Place Order</button>
     </div>`;
   body.innerHTML = html;
+  if (mobileBody) mobileBody.innerHTML = html;
+}
+
+if ($("btn-open-mobile-cart")) {
+  $("btn-open-mobile-cart").addEventListener("click", () => openModal("mobile-cart-modal"));
 }
 
 window.updateQty = async (dishId, newQty) => {
@@ -468,6 +526,10 @@ function connectOrderStream() {
   };
   state.orderSource = es;
 }
+
+window.addEventListener("beforeunload", () => {
+  if (state.orderSource) state.orderSource.close();
+});
 
 function renderOrders(orders) {
   const body = $("orders-body");
@@ -864,6 +926,7 @@ $("btn-import-group").addEventListener("click", async () => {
 // --- 3D Interactive Background Canvas & Pointer Tilt Physics ---
 
 function init3DBackground() {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const canvas = $("bg-3d-canvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
