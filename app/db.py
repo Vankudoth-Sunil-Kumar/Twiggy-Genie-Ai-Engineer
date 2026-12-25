@@ -151,11 +151,20 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 
 CREATE INDEX IF NOT EXISTS idx_chat_user_session ON chat_messages(user_id, session_id);
 
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    favorite_cuisines_json TEXT NOT NULL DEFAULT '[]',
+    preferred_spice_level INTEGER,
+    memory_enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS group_orders (
     id TEXT PRIMARY KEY,
     host_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     restaurant_id TEXT,
     status TEXT NOT NULL DEFAULT 'OPEN',
+    expires_at REAL NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
