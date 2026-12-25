@@ -4,6 +4,7 @@ const state = {
   orderSource: null,
   activeGroupId: "",
   latestOrders: [],
+  isSending: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -616,76 +617,86 @@ async function sendChatMessage(message) {
     openModal("auth-modal");
     return;
   }
-  appendMessage("user", message);
-  const { el, textNode } = appendMessage("model", "");
-  let toolGroup = null;
-  let toolCount = 0;
-  let rawReply = "";
+  const cleanMsg = (message || "").trim();
+  if (!cleanMsg || state.isSending) return;
+  state.isSending = true;
+  $("btn-send").disabled = true;
 
-  const typingEl = document.createElement("div");
-  typingEl.className = "typing-indicator";
-  typingEl.textContent = "Genie is thinking...";
-  el.insertBefore(typingEl, textNode);
+  try {
+    appendMessage("user", cleanMsg);
+    const { el, textNode } = appendMessage("model", "");
+    let toolGroup = null;
+    let toolCount = 0;
+    let rawReply = "";
 
-  const res = await fetch("/api/chat/stream", {
-    method: "POST",
-    headers: authHeaders(),
-    body: JSON.stringify({ message }),
-  });
+    const typingEl = document.createElement("div");
+    typingEl.className = "typing-indicator";
+    typingEl.textContent = "Genie is thinking...";
+    el.insertBefore(typingEl, textNode);
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let currentPills = [];
+    const res = await fetch("/api/chat/stream", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ message: cleanMsg }),
+    });
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n\n");
-    buffer = lines.pop() || "";
-    for (const chunk of lines) {
-      if (!chunk.startsWith("data: ")) continue;
-      const ev = JSON.parse(chunk.slice(6));
-      if (ev.type === "reasoning") {
-        typingEl.textContent = "Genie is checking restaurants & guardrails...";
-      } else if (ev.type === "tool_call") {
-        typingEl.textContent = `Running ${ev.name}...`;
-        if (!toolGroup) {
-          toolGroup = createToolGroup(0);
-          el.insertBefore(toolGroup, typingEl);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let currentPills = [];
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n\n");
+      buffer = lines.pop() || "";
+      for (const chunk of lines) {
+        if (!chunk.startsWith("data: ")) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === "reasoning") {
+          typingEl.textContent = "Genie is checking restaurants & guardrails...";
+        } else if (ev.type === "tool_call") {
+          typingEl.textContent = `Running ${ev.name}...`;
+          if (!toolGroup) {
+            toolGroup = createToolGroup(0);
+            el.insertBefore(toolGroup, typingEl);
+          }
+          toolCount += 1;
+          toolGroup.querySelector(".tool-group-summary").textContent =
+            `⚡ ${toolCount} tool call${toolCount > 1 ? "s" : ""} (click to inspect)`;
+          const pill = createToolPill(ev.name, ev.args);
+          toolGroup.querySelector(".tool-group-list").appendChild(pill);
+          currentPills.push(pill);
+        } else if (ev.type === "tool_result") {
+          const last = currentPills[currentPills.length - 1];
+          if (last) {
+            const pre = document.createElement("pre");
+            pre.textContent = JSON.stringify(ev.result, null, 2);
+            last.appendChild(pre);
+          }
+        } else if (ev.type === "cart") {
+          renderCart(ev.cart);
+        } else if (ev.type === "token") {
+          typingEl.remove();
+          rawReply += ev.text;
+          textNode.innerHTML = formatChatText(rawReply);
+        } else if (ev.type === "done") {
+          typingEl.remove();
+          if ($("tts-toggle").checked && "speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(ev.reply));
+          }
+        } else if (ev.type === "error") {
+          typingEl.remove();
+          textNode.textContent = `Error: ${ev.detail}`;
         }
-        toolCount += 1;
-        toolGroup.querySelector(".tool-group-summary").textContent =
-          `⚡ ${toolCount} tool call${toolCount > 1 ? "s" : ""} (click to inspect)`;
-        const pill = createToolPill(ev.name, ev.args);
-        toolGroup.querySelector(".tool-group-list").appendChild(pill);
-        currentPills.push(pill);
-      } else if (ev.type === "tool_result") {
-        const last = currentPills[currentPills.length - 1];
-        if (last) {
-          const pre = document.createElement("pre");
-          pre.textContent = JSON.stringify(ev.result, null, 2);
-          last.appendChild(pre);
-        }
-      } else if (ev.type === "cart") {
-        renderCart(ev.cart);
-      } else if (ev.type === "token") {
-        typingEl.remove();
-        rawReply += ev.text;
-        textNode.innerHTML = formatChatText(rawReply);
-      } else if (ev.type === "done") {
-        typingEl.remove();
-        if ($("tts-toggle").checked && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(new SpeechSynthesisUtterance(ev.reply));
-        }
-      } else if (ev.type === "error") {
-        typingEl.remove();
-        textNode.textContent = `Error: ${ev.detail}`;
+        $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
       }
-      $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
     }
+  } finally {
+    state.isSending = false;
+    $("btn-send").disabled = false;
   }
 }
 
@@ -713,18 +724,47 @@ if (SpeechRecognition) {
   const rec = new SpeechRecognition();
   rec.lang = "en-IN";
   rec.interimResults = false;
+  rec.continuous = false;
+  rec.maxAlternatives = 1;
+
+  let isRecording = false;
+  let handledCurrentUtterance = false;
+
   $("btn-mic").addEventListener("click", () => {
+    if (isRecording) {
+      rec.stop();
+      return;
+    }
+    if (state.isSending) return;
+    handledCurrentUtterance = false;
+    isRecording = true;
     $("btn-mic").classList.add("recording");
     rec.start();
   });
+
   rec.onresult = (event) => {
+    if (handledCurrentUtterance) return;
+    const result = event.results?.[event.resultIndex || 0];
+    if (!result || !result.isFinal) return;
+    const transcript = (result[0]?.transcript || "").trim();
+    if (!transcript) return;
+
+    handledCurrentUtterance = true;
+    isRecording = false;
     $("btn-mic").classList.remove("recording");
-    const transcript = event.results[0][0].transcript;
-    $("chat-input").value = transcript;
+    try { rec.stop(); } catch {}
+    $("chat-input").value = "";
     sendChatMessage(transcript);
   };
-  rec.onerror = () => $("btn-mic").classList.remove("recording");
-  rec.onend = () => $("btn-mic").classList.remove("recording");
+
+  rec.onerror = () => {
+    isRecording = false;
+    $("btn-mic").classList.remove("recording");
+  };
+  rec.onend = () => {
+    isRecording = false;
+    $("btn-mic").classList.remove("recording");
+  };
 } else {
   $("btn-mic").title = "Speech recognition not supported in this browser";
   $("btn-mic").disabled = true;
