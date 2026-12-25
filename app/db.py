@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 from app.config import DATA_DIR, DB_PATH
+from app.migrations import run_migrations
 
 
 def get_connection(db_path: Path | None = None) -> sqlite3.Connection:
@@ -125,6 +126,8 @@ CREATE TABLE IF NOT EXISTS orders (
     restaurant_id TEXT NOT NULL REFERENCES restaurants(id),
     restaurant_name TEXT NOT NULL,
     items_json TEXT NOT NULL,
+    subtotal INTEGER NOT NULL DEFAULT 0,
+    delivery_fee INTEGER NOT NULL DEFAULT 0,
     total_amount INTEGER NOT NULL,
     delivery_address TEXT NOT NULL,
     eta_minutes INTEGER NOT NULL,
@@ -168,13 +171,10 @@ CREATE TABLE IF NOT EXISTS group_order_items (
 
 
 def init_db(db_path: Path | None = None) -> None:
-    """Initialize database tables, migrate legacy token table if needed, and seed dataset."""
+    """Initialize database tables, apply migrations, and seed dataset."""
     with db_session(db_path) as conn:
-        # Migrate legacy tokens table (token -> token_hash + expires_at + revoked)
-        cols = [r["name"] for r in conn.execute("PRAGMA table_info(tokens)").fetchall()]
-        if cols and "token_hash" not in cols:
-            conn.execute("DROP TABLE tokens;")
         conn.executescript(SCHEMA_SQL)
+        run_migrations(conn)
     seed_db(db_path)
 
 
