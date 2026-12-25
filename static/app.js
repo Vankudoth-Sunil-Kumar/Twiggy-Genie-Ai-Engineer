@@ -285,8 +285,9 @@ function renderRestaurants(list) {
     return;
   }
   grid.innerHTML = list.map((r) => `
-    <div class="rest-card glass">
+    <div class="rest-card glass-panel" data-tilt>
       <div>
+        <div class="rest-banner"></div>
         <div class="rest-top">
           <h3>${escapeHtml(r.name)}</h3>
           <span class="rating-pill">★ ${Number(r.rating).toFixed(1)}</span>
@@ -295,7 +296,7 @@ function renderRestaurants(list) {
         <p class="muted" style="font-size:12px;margin-top:6px;">${escapeHtml(r.description)}</p>
       </div>
       <div>
-        <div class="tag-row" style="margin-bottom:10px;">
+        <div class="tag-row" style="margin-bottom:12px;">
           <span class="tag">ETA ~${Number(r.estimated_eta_minutes)}m</span>
           <span class="tag">${Number(r.matching_safe_dishes_count)} safe dishes</span>
           <span class="tag">${escapeHtml(r.open_hours)}</span>
@@ -304,6 +305,7 @@ function renderRestaurants(list) {
       </div>
     </div>
   `).join("");
+  bindTiltCards();
 }
 
 $("explore-filter-form").addEventListener("submit", (e) => {
@@ -786,4 +788,96 @@ $("btn-import-group").addEventListener("click", async () => {
   }
 });
 
+// --- 3D Interactive Background Canvas & Pointer Tilt Physics ---
+
+function init3DBackground() {
+  const canvas = $("bg-3d-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  let w = (canvas.width = window.innerWidth);
+  let h = (canvas.height = window.innerHeight);
+  window.addEventListener("resize", () => {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  });
+
+  const colors = ["#ff6b35", "#ec4899", "#8b5cf6", "#06b6d4", "#10b981"];
+  const nodes = Array.from({ length: 55 }, (_, i) => ({
+    x: (Math.random() - 0.5) * 1400,
+    y: (Math.random() - 0.5) * 900,
+    z: Math.random() * 900 + 100,
+    vx: (Math.random() - 0.5) * 0.45,
+    vy: (Math.random() - 0.5) * 0.45,
+    vz: (Math.random() - 0.5) * 0.9,
+    color: colors[i % colors.length],
+  }));
+
+  function frame() {
+    ctx.clearRect(0, 0, w, h);
+    const fov = 520;
+    const projected = [];
+    for (const n of nodes) {
+      n.x += n.vx;
+      n.y += n.vy;
+      n.z += n.vz;
+      if (n.z < 80 || n.z > 1000) n.vz *= -1;
+      if (Math.abs(n.x) > 800) n.vx *= -1;
+      if (Math.abs(n.y) > 550) n.vy *= -1;
+
+      const scale = fov / n.z;
+      const sx = w / 2 + n.x * scale;
+      const sy = h / 2 + n.y * scale;
+      projected.push({ sx, sy, scale, color: n.color });
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.2, 3.2 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = n.color;
+      ctx.globalAlpha = Math.min(0.85, scale * 0.8);
+      ctx.fill();
+    }
+
+    for (let i = 0; i < projected.length; i++) {
+      for (let j = i + 1; j < projected.length; j++) {
+        const dx = projected[i].sx - projected[j].sx;
+        const dy = projected[i].sy - projected[j].sy;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 130) {
+          ctx.beginPath();
+          ctx.moveTo(projected[i].sx, projected[i].sy);
+          ctx.lineTo(projected[j].sx, projected[j].sy);
+          ctx.strokeStyle = projected[i].color;
+          ctx.globalAlpha = (1 - dist / 130) * 0.16;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+function bindTiltCards() {
+  document.querySelectorAll("[data-tilt]").forEach((card) => {
+    if (card.dataset.tiltBound) return;
+    card.dataset.tiltBound = "1";
+    card.addEventListener("mousemove", (e) => {
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const rx = ((y / rect.height) - 0.5) * -10;
+      const ry = ((x / rect.width) - 0.5) * 10;
+      card.style.setProperty("--mx", `${(x / rect.width) * 100}%`);
+      card.style.setProperty("--my", `${(y / rect.height) * 100}%`);
+      card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
+    });
+    card.addEventListener("mouseleave", () => {
+      card.style.transform = "";
+    });
+  });
+}
+
+init3DBackground();
+bindTiltCards();
 bootstrapUser();
