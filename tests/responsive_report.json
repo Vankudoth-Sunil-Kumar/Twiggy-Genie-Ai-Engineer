@@ -1,0 +1,186 @@
+{
+  "total_viewports": 12,
+  "passed_count": 12,
+  "results": [
+    {
+      "viewport": "small_phone",
+      "width": 320,
+      "height": 568,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "standard_phone",
+      "width": 360,
+      "height": 800,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "modern_phone",
+      "width": 390,
+      "height": 844,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "large_phone",
+      "width": 430,
+      "height": 932,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "small_tablet",
+      "width": 600,
+      "height": 960,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "tablet",
+      "width": 768,
+      "height": 1024,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "large_tablet",
+      "width": 1024,
+      "height": 1366,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "small_laptop",
+      "width": 1280,
+      "height": 720,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 900,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "large_desktop",
+      "width": 1920,
+      "height": 1080,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "phone_landscape",
+      "width": 844,
+      "height": 390,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    },
+    {
+      "viewport": "tablet_landscape",
+      "width": 1024,
+      "height": 768,
+      "overflow": {
+        "chat": false,
+        "explore": false,
+        "orders": false,
+        "group": false,
+        "mcp": false
+      },
+      "js_errors": [],
+      "failed_api": [],
+      "passed": true
+    }
+  ]
+}
