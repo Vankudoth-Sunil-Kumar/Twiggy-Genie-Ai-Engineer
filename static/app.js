@@ -102,7 +102,29 @@ $("btn-logout").addEventListener("click", async () => {
 
 function updateMcpPanel() {
   if ($("mcp-url")) $("mcp-url").textContent = `${window.location.origin}/mcp`;
-  if ($("mcp-token-display")) $("mcp-token-display").textContent = state.token || "(sign in first)";
+  if ($("mcp-token-display")) {
+    $("mcp-token-display").textContent = state.token
+      ? "Active Bearer token ready (hidden for security — click Copy Bearer Token)"
+      : "(sign in to generate a token)";
+  }
+}
+
+if ($("btn-copy-endpoint")) {
+  $("btn-copy-endpoint").addEventListener("click", async () => {
+    await navigator.clipboard.writeText(`${window.location.origin}/mcp`);
+    $("btn-copy-endpoint").textContent = "Copied!";
+    setTimeout(() => ($("btn-copy-endpoint").textContent = "Copy Endpoint"), 1500);
+  });
+}
+
+if ($("btn-hero-start")) {
+  $("btn-hero-start").addEventListener("click", () => {
+    if (!state.token) openModal("auth-modal");
+    else $("chat-input").focus();
+  });
+}
+if ($("btn-hero-explore")) {
+  $("btn-hero-explore").addEventListener("click", () => navigateTo("explore"));
 }
 
 function populateProfileForm() {
@@ -291,16 +313,31 @@ async function bootstrapUser() {
 
 // --- Explore Restaurants & Menus ---
 
+function cuisineEmoji(cuisine) {
+  const c = (cuisine || "").toLowerCase();
+  if (c.includes("biryani")) return "🍛";
+  if (c.includes("south")) return "🥞";
+  if (c.includes("north")) return "🍲";
+  if (c.includes("chinese")) return "🥡";
+  if (c.includes("dessert")) return "🍮";
+  if (c.includes("healthy")) return "🥗";
+  if (c.includes("seafood")) return "🦐";
+  if (c.includes("street")) return "🌮";
+  return "🍽️";
+}
+
 async function loadRestaurants() {
   if (!state.token) {
-    $("explore-grid").innerHTML = `<div class="card glass empty-card"><p class="muted">Sign in to browse personalized restaurants and ETAs.</p></div>`;
+    $("explore-grid").innerHTML = `<div class="glass-panel empty-card"><p class="muted">Sign in to browse personalized restaurants and ETAs.</p></div>`;
     return;
   }
+  $("explore-grid").innerHTML = Array.from({ length: 6 }, () => `<div class="skeleton-card"></div>`).join("");
   const params = new URLSearchParams();
   if ($("exp-city").value) params.set("city", $("exp-city").value);
   if ($("exp-cuisine").value) params.set("cuisine", $("exp-cuisine").value);
   if ($("exp-query").value.trim()) params.set("query", $("exp-query").value.trim());
   if ($("exp-max-price").value) params.set("max_price", $("exp-max-price").value);
+  if ($("exp-min-rating")?.value) params.set("min_rating", $("exp-min-rating").value);
   if ($("exp-max-eta").value) params.set("max_eta_minutes", $("exp-max-eta").value);
   if ($("exp-veg").checked) params.set("veg_only", "true");
   params.set("limit", "24");
@@ -309,14 +346,14 @@ async function loadRestaurants() {
     const data = await api(`/api/restaurants?${params.toString()}`);
     renderRestaurants(data.restaurants || []);
   } catch (err) {
-    $("explore-grid").innerHTML = `<div class="card glass empty-card"><p class="error-text">${escapeHtml(err.message)}</p></div>`;
+    $("explore-grid").innerHTML = `<div class="glass-panel empty-card"><p class="error-text">${escapeHtml(err.message)}</p></div>`;
   }
 }
 
 function renderRestaurants(list) {
   const grid = $("explore-grid");
   if (!list.length) {
-    grid.innerHTML = `<div class="card glass empty-card"><p class="muted">No matching open restaurants found.</p></div>`;
+    grid.innerHTML = `<div class="glass-panel empty-card"><p class="muted">No matching open restaurants found.</p></div>`;
     return;
   }
   grid.innerHTML = list.map((r) => `
@@ -324,17 +361,22 @@ function renderRestaurants(list) {
       <div>
         <div class="rest-banner"></div>
         <div class="rest-top">
-          <h3>${escapeHtml(r.name)}</h3>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <div class="food-thumb" aria-hidden="true">${cuisineEmoji(r.cuisine)}</div>
+            <div>
+              <h3>${escapeHtml(r.name)}</h3>
+              <p class="muted" style="margin-top:2px;">${escapeHtml(r.cuisine)} &bull; ${escapeHtml(r.city)}</p>
+            </div>
+          </div>
           <span class="rating-pill">★ ${Number(r.rating).toFixed(1)}</span>
         </div>
-        <p class="muted" style="margin-top:4px;">${escapeHtml(r.cuisine)} &bull; ${escapeHtml(r.city)}</p>
-        <p class="muted" style="font-size:12px;margin-top:6px;">${escapeHtml(r.description)}</p>
+        <p class="muted" style="font-size:12px;margin-top:8px;">${escapeHtml(r.description)}</p>
       </div>
       <div>
         <div class="tag-row" style="margin-bottom:12px;">
+          <span class="tag">${r.is_open ? "🟢 Open" : "🔴 Closed"}</span>
           <span class="tag">ETA ~${Number(r.estimated_eta_minutes)}m</span>
           <span class="tag">${Number(r.matching_safe_dishes_count)} safe dishes</span>
-          <span class="tag">${escapeHtml(r.open_hours)}</span>
         </div>
         <button class="btn btn-primary btn-glow full-width" onclick="openRestaurantMenu('${escapeHtml(r.id)}')">View Menu &amp; Order</button>
       </div>
@@ -450,7 +492,14 @@ function renderCart(cart) {
 
   const fee = Number(cart.delivery_fee || 0);
   const sub = Number(cart.subtotal || cart.total_amount);
+  const budget = state.user?.default_budget ? Number(state.user.default_budget) : null;
+  const remaining = budget !== null ? budget - Number(cart.total_amount) : null;
+  const budgetHtml = remaining !== null
+    ? `<div class="budget-pill ${remaining < 0 ? "over" : ""}"><span>${remaining >= 0 ? "Budget Remaining" : "Over Default Budget"}</span><strong>₹${Math.abs(remaining)}</strong></div>`
+    : "";
+
   html += `
+    ${budgetHtml}
     <div class="cart-summary">
       <div style="display:flex;justify-content:space-between;" class="muted">
         <span>Subtotal</span><span>₹${sub}</span>
@@ -484,28 +533,58 @@ window.updateQty = async (dishId, newQty) => {
   }
 };
 
+let pendingPreviewData = null;
+
 window.checkoutFromCart = async () => {
   try {
     const preview = await api("/api/orders/preview", { method: "POST" });
-    let hv = false;
-    if (preview.requires_high_value_confirmation) {
-      const ok = confirm(`Order total is ₹${preview.total_amount} (above ₹2,000). Confirm placing this order?`);
-      if (!ok) return;
-      hv = true;
+    pendingPreviewData = preview;
+    $("confirm-summary-body").innerHTML = `
+      <div><strong>${escapeHtml(preview.restaurant_name)}</strong> &bull; ETA ~${Number(preview.eta_minutes)} min</div>
+      <div class="muted">${preview.items.map((i) => `${Number(i.quantity)}x ${escapeHtml(i.name)}`).join(", ")}</div>
+      <div class="muted">Deliver to: ${escapeHtml(preview.delivery_address)}</div>
+      <div>Subtotal: ₹${Number(preview.subtotal)} &bull; Delivery: ${preview.delivery_fee === 0 ? "FREE" : "₹" + Number(preview.delivery_fee)}</div>
+      <div><strong>Final Total: ₹${Number(preview.total_amount)}</strong></div>
+    `;
+    const warnEl = $("confirm-warnings");
+    const warns = [];
+    if (preview.requires_high_value_confirmation) warns.push(`High-value order (&gt; ₹2,000): explicit re-confirmation required.`);
+    if (preview.exceeds_default_budget) warns.push(`Exceeds your default budget of ₹${Number(state.user?.default_budget || 0)}.`);
+    if (warns.length) {
+      warnEl.className = "warning-banner";
+      warnEl.innerHTML = warns.join("<br/>");
     } else {
-      const ok = confirm(`Place order from ${preview.restaurant_name} for ₹${preview.total_amount} (ETA ${preview.eta_minutes} min)?`);
-      if (!ok) return;
+      warnEl.className = "hidden";
+      warnEl.innerHTML = "";
     }
-    await api("/api/orders/place", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ confirmation_id: preview.confirmation_id, high_value_confirmed: hv }),
-    });
-    await refreshCart();
+    closeModal("mobile-cart-modal");
+    openModal("confirm-modal");
   } catch (err) {
     alert(err.message);
   }
 };
+
+if ($("btn-confirm-place-order")) {
+  $("btn-confirm-place-order").addEventListener("click", async () => {
+    if (!pendingPreviewData) return;
+    try {
+      await api("/api/orders/place", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          confirmation_id: pendingPreviewData.confirmation_id,
+          high_value_confirmed: Boolean(pendingPreviewData.requires_high_value_confirmation),
+          budget_override_confirmed: Boolean(pendingPreviewData.exceeds_default_budget),
+        }),
+      });
+      pendingPreviewData = null;
+      closeModal("confirm-modal");
+      await refreshCart();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+}
 
 $("btn-clear-cart").addEventListener("click", async () => {
   if (!state.token) return;
@@ -664,7 +743,10 @@ function createToolPill(name, args, result = null) {
   const details = document.createElement("details");
   details.className = "tool-pill";
   const summary = document.createElement("summary");
-  summary.textContent = `tool: ${name}(${JSON.stringify(args)})`;
+  const isErr = result && (result.error || result.guardrail_blocked);
+  const statusCls = result === null ? "running" : isErr ? "failed" : "done";
+  const statusTxt = result === null ? "Running" : isErr ? "Blocked" : "Completed";
+  summary.innerHTML = `${escapeHtml(name)}(${escapeHtml(JSON.stringify(args))}) <span class="tool-status ${statusCls}">${statusTxt}</span>`;
   details.appendChild(summary);
   if (result !== null) {
     const pre = document.createElement("pre");
@@ -737,6 +819,12 @@ async function sendChatMessage(message) {
         } else if (ev.type === "tool_result") {
           const last = currentPills[currentPills.length - 1];
           if (last) {
+            const badge = last.querySelector(".tool-status");
+            const isErr = ev.result && (ev.result.error || ev.result.guardrail_blocked);
+            if (badge) {
+              badge.className = `tool-status ${isErr ? "failed" : "done"}`;
+              badge.textContent = isErr ? "Blocked" : "Completed";
+            }
             const pre = document.createElement("pre");
             pre.textContent = JSON.stringify(ev.result, null, 2);
             last.appendChild(pre);
@@ -855,12 +943,24 @@ $("btn-create-group").addEventListener("click", async () => {
     });
     state.activeGroupId = grp.group_id;
     $("group-id-display").textContent = state.activeGroupId;
+    if ($("group-link-display")) {
+      $("group-link-display").textContent = `${window.location.origin}/?group=${state.activeGroupId}`;
+    }
     $("group-active-box").classList.remove("hidden");
     renderGroupItems(grp);
   } catch (err) {
     alert(err.message);
   }
 });
+
+if ($("btn-copy-group-link")) {
+  $("btn-copy-group-link").addEventListener("click", async () => {
+    if (!state.activeGroupId) return;
+    await navigator.clipboard.writeText(`${window.location.origin}/?group=${state.activeGroupId}`);
+    $("btn-copy-group-link").textContent = "Link Copied!";
+    setTimeout(() => ($("btn-copy-group-link").textContent = "Copy Invite Link"), 1500);
+  });
+}
 
 $("group-join-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -870,6 +970,9 @@ $("group-join-form").addEventListener("submit", async (e) => {
     const grp = await api(`/api/group-orders/${encodeURIComponent(gid)}`);
     state.activeGroupId = grp.group_id;
     $("group-id-display").textContent = state.activeGroupId;
+    if ($("group-link-display")) {
+      $("group-link-display").textContent = `${window.location.origin}/?group=${state.activeGroupId}`;
+    }
     $("group-active-box").classList.remove("hidden");
     renderGroupItems(grp);
   } catch (err) {
@@ -1017,3 +1120,10 @@ function bindTiltCards() {
 init3DBackground();
 bindTiltCards();
 bootstrapUser();
+
+const urlGroup = new URLSearchParams(window.location.search).get("group");
+if (urlGroup) {
+  navigateTo("group");
+  $("grp-join-id").value = urlGroup;
+  $("group-join-form").dispatchEvent(new Event("submit"));
+}
