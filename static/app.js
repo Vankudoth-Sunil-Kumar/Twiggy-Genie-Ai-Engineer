@@ -432,6 +432,8 @@ function dishImageFor(name, vegType, dishId = "", usedSet = null) {
     primary = "/static/images/dish_jeera_rice.jpg";
   } else if (n.includes("idli")) {
     primary = "/static/images/dish_idli.jpg";
+  } else if (n.includes("mysore") && n.includes("dosa")) {
+    primary = "/static/images/dish_mysore_dosa.jpg";
   } else if (n.includes("dosa")) {
     primary = "/static/images/dish_masala_dosa.jpg";
   } else if (n.includes("pav bhaji")) {
@@ -454,7 +456,9 @@ function dishImageFor(name, vegType, dishId = "", usedSet = null) {
     primary = "/static/images/dish_manchurian.jpg";
   } else if (n.includes("fried rice")) {
     primary = "/static/images/dish_fried_rice.jpg";
-  } else if (n.includes("noodle") || n.includes("hakka") || n.includes("chilli paneer")) {
+  } else if (n.includes("chilli paneer")) {
+    primary = "/static/images/dish_chilli_paneer.jpg";
+  } else if (n.includes("noodle") || n.includes("hakka")) {
     primary = "/static/images/dish_chinese.jpg";
   } else if (n.includes("kathi roll") || n.includes("roll")) {
     primary = isVeg ? "/static/images/dish_paratha.jpg" : "/static/images/dish_kathi_roll.jpg";
@@ -470,6 +474,10 @@ function dishImageFor(name, vegType, dishId = "", usedSet = null) {
     primary = isVeg ? "/static/images/dish_paneer_tikka.jpg" : "/static/images/dish_prawn_curry.jpg";
   } else if (n.includes("crab")) {
     primary = isVeg ? "/static/images/dish_paneer_tikka.jpg" : "/static/images/dish_crab.jpg";
+  } else if (n.includes("paneer biryani")) {
+    primary = "/static/images/dish_paneer_biryani.jpg";
+  } else if (n.includes("mutton biryani")) {
+    primary = "/static/images/dish_mutton_biryani.jpg";
   } else if (n.includes("biryani") || n.includes("pulao")) {
     primary = isVeg ? "/static/images/dish_veg_biryani.jpg" : "/static/images/dish_nonveg_biryani.jpg";
   } else if (n.includes("thali") || n.includes("meal") || n.includes("platter")) {
@@ -478,30 +486,20 @@ function dishImageFor(name, vegType, dishId = "", usedSet = null) {
     primary = "/static/images/dish_dal.jpg";
   } else if (n.includes("naan") || n.includes("roti") || n.includes("kulcha")) {
     primary = "/static/images/dish_naan.jpg";
+  } else if (n.includes("grilled chicken bowl") || n.includes("chicken bowl")) {
+    primary = isVeg ? "/static/images/dish_healthy.jpg" : "/static/images/dish_chicken_bowl.jpg";
+  } else if (n.includes("paneer tikka salad")) {
+    primary = "/static/images/dish_paneer_tikka.jpg";
   } else if (n.includes("salad") || n.includes("quinoa") || n.includes("bowl")) {
-    primary = isVeg ? "/static/images/dish_healthy.jpg" : "/static/images/dish_north_nonveg.jpg";
+    primary = isVeg ? "/static/images/dish_healthy.jpg" : "/static/images/dish_chicken_bowl.jpg";
   } else if (n.includes("paneer")) {
     primary = (n.includes("tikka") || n.includes("tandoor") || n.includes("grill"))
       ? "/static/images/dish_paneer_tikka.jpg"
-      : (n.includes("kadai") ? "/static/images/dish_north_veg.jpg" : "/static/images/dish_paneer_curry.jpg");
+      : (n.includes("kadai") ? "/static/images/dish_kadai_paneer.jpg" : "/static/images/dish_paneer_curry.jpg");
   } else {
     primary = isVeg ? VEG_DISH_POOL[idx % VEG_DISH_POOL.length] : NONVEG_DISH_POOL[idx % NONVEG_DISH_POOL.length];
   }
 
-  if (usedSet) {
-    if (!usedSet.has(primary)) {
-      usedSet.add(primary);
-      return primary;
-    }
-    const pool = isVeg ? VEG_DISH_POOL : NONVEG_DISH_POOL;
-    const rotated = [...pool.slice(idx % pool.length), ...pool.slice(0, idx % pool.length)];
-    for (const candidate of rotated) {
-      if (!usedSet.has(candidate)) {
-        usedSet.add(candidate);
-        return candidate;
-      }
-    }
-  }
   return primary;
 }
 
@@ -607,16 +605,16 @@ window.openRestaurantMenu = async (restaurantId) => {
     const uniqueDishes = [];
     for (const d of (data.dishes || [])) {
       currentMenuDishes[d.id] = d;
-      const key = `${(d.name || "").trim().toLowerCase()}|${d.veg_type || ""}`;
+      const baseName = (d.name || "").replace(/\s*\([^)]*\)\s*/g, "").trim().toLowerCase();
+      const key = `${baseName}|${d.veg_type || ""}`;
       if (!seenDishKeys.has(key)) {
         seenDishKeys.add(key);
         uniqueDishes.push(d);
       }
     }
-    const usedDishImgs = new Set();
     $("menu-dishes-list").innerHTML = uniqueDishes.map((d) => {
       const safe = d.safe_for_user;
-      const imgUrl = dishImageFor(d.name, d.veg_type, d.id, usedDishImgs);
+      const imgUrl = dishImageFor(d.name, d.veg_type, d.id);
       const reason = !d.diet_ok
         ? `Incompatible with ${state.user?.diet} diet`
         : d.allergen_conflicts?.length
