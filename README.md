@@ -4,8 +4,6 @@
 
 **Your food, your preferences, your AI assistant. Powered by MCP.**
 
-An AI-powered food commerce platform with a Streamable HTTP Model Context Protocol (MCP) server, deterministic backend safety guardrails, and an interactive culinary concierge built with FastAPI and Gemini.
-
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![MCP](https://img.shields.io/badge/Model_Context_Protocol-Streamable_HTTP-c8a45d?style=for-the-badge)](https://modelcontextprotocol.io/)
