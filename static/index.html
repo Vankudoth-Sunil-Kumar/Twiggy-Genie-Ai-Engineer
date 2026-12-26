@@ -3,38 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Twiggy Genie — Your Food. Your AI. Your Rules.</title>
+  <title>Twiggy Genie — Private Dining Concierge</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
 </head>
 <body>
-  <!-- Subtle Ambient 3D Canvas & Aurora -->
-  <canvas id="bg-3d-canvas" aria-hidden="true"></canvas>
-  <div class="bg-aurora" aria-hidden="true">
-    <div class="aurora-blob blob-1"></div>
-    <div class="aurora-blob blob-2"></div>
-  </div>
-
   <div class="app-shell">
-    <!-- Top Navigation Bar -->
-    <header class="topbar glass-bar">
+    <!-- Top Luxury Navigation Bar -->
+    <header class="topbar">
       <div class="brand">
-        <div class="brand-logo tilt-card" data-tilt>
-          <span>TG</span>
-        </div>
+        <div class="brand-logo" aria-hidden="true">TG</div>
         <div class="brand-text">
           <h1>Twiggy Genie</h1>
-          <span class="subtitle">AI Food Commerce &bull; Streamable HTTP MCP</span>
+          <span class="subtitle">Private Dining Concierge &bull; MCP</span>
         </div>
       </div>
 
       <nav class="main-nav" aria-label="Primary Navigation">
-        <button class="nav-btn active" data-page="chat">Genie Chat</button>
-        <button class="nav-btn" data-page="explore">Restaurants</button>
+        <button class="nav-btn active" data-page="chat">Concierge</button>
+        <button class="nav-btn" data-page="explore">Dining Collection</button>
         <button class="nav-btn" data-page="orders">My Orders</button>
-        <button class="nav-btn" data-page="group">Group Order</button>
+        <button class="nav-btn" data-page="group">Group Table</button>
         <button class="nav-btn" data-page="mcp">MCP &amp; Profile</button>
       </nav>
 
@@ -44,111 +35,117 @@
           <span id="badge-name"></span>
           <span id="badge-meta" class="badge-meta"></span>
         </div>
-        <button id="btn-auth" class="btn btn-primary btn-glow">Sign In</button>
-        <button id="btn-logout" class="btn btn-ghost hidden">Logout</button>
+        <button id="btn-auth" class="btn btn-gold">Sign In</button>
+        <button id="btn-logout" class="btn btn-ghost hidden">Sign Out</button>
       </div>
     </header>
 
-    <!-- PAGE 1: HERO + GENIE CHAT + LIVE CART & TRACKER -->
+    <!-- PAGE 1: LUXURY HERO + CONCIERGE CHAT + LIVE CART & ORDERS -->
     <main id="page-chat" class="page-view active">
-      <div class="chat-workspace">
-        <section class="chat-panel card glass-panel">
-          <div class="panel-header">
-            <div class="panel-title-group">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <h2>Genie AI Assistant</h2>
-                <span class="mcp-pill">MCP Connected &bull; 8 Tools</span>
-              </div>
-              <p class="muted">Streaming tool execution, preference memory &amp; code-enforced safety guardrails</p>
-            </div>
-            <div class="chat-controls">
-              <label class="voice-toggle" title="Read Genie replies aloud">
-                <input type="checkbox" id="tts-toggle" />
-                <span>Voice Out</span>
-              </label>
-              <button id="btn-clear-chat" class="btn btn-sm btn-ghost">Clear</button>
-            </div>
-          </div>
-
-          <div id="chat-messages" class="chat-messages">
-            <!-- Hero Welcome Experience -->
-            <div class="empty-state hero-welcome">
-              <div class="holo-stage" aria-hidden="true">
-                <div class="holo-ring ring-outer"></div>
-                <div class="holo-ring ring-inner"></div>
-                <div class="holo-core">🍲</div>
-              </div>
-              <span class="hero-kicker">Streamable HTTP MCP &bull; 6 Cities &bull; 3,000 Dishes</span>
-              <h3 class="gradient-text hero-headline">Your Food. Your AI. Your Rules.</h3>
-              <p class="hero-subtext">
-                Meet Genie — the intelligent food-ordering assistant that understands your cravings,
-                respects your preferences, and orders safely through MCP.
-              </p>
-              <div class="hero-cta-row">
-                <button type="button" id="btn-hero-start" class="btn btn-primary btn-glow">Start Ordering</button>
-                <button type="button" id="btn-hero-explore" class="btn btn-ghost">Explore Restaurants</button>
-              </div>
-              <div class="hero-steps">
-                <span>1. Ask naturally</span>
-                <span>&rarr;</span>
-                <span>2. Backend verifies diet &amp; allergens</span>
-                <span>&rarr;</span>
-                <span>3. Preview &amp; confirm</span>
-              </div>
-              <div class="suggestion-chips">
-                <button class="chip" data-prompt="I want something spicy under ₹300, vegetarian, without peanuts">🌶️ Spicy Veg &lt; ₹300 (No Peanuts)</button>
-                <button class="chip" data-prompt="Get me a light lunch">🥗 Light lunch</button>
-                <button class="chip" data-prompt="Kuch meetha aur sasta mangwao under 200">🍮 Hinglish: Meetha &lt; ₹200</button>
-                <button class="chip" data-prompt="Order 10 paneer biryanis for the office">🛡️ High-value check (&gt;₹2,000)</button>
-              </div>
+      <div class="chat-page-scroll">
+        <!-- Full-Width Cinematic Hotel Hero -->
+        <section class="luxury-hero" aria-label="Welcome">
+          <img
+            src="/static/images/hero_dining.jpg"
+            alt="Candlelit five-star fine dining table"
+            class="hero-bg-img"
+          />
+          <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-content">
+            <span class="hero-eyebrow">The Private Dining Collection &bull; 6 Cities &bull; Streamable HTTP MCP</span>
+            <h2 class="hero-headline">An Extraordinary Dining Experience.</h2>
+            <p class="hero-subtitle">Discover exceptional food. Let Genie take care of everything.</p>
+            <p class="hero-desc">Your intelligent dining concierge, powered by AI and connected through MCP.</p>
+            <div class="hero-cta-row">
+              <button type="button" id="btn-hero-explore" class="btn btn-gold">Discover Dining</button>
+              <button type="button" id="btn-hero-start" class="btn btn-outline-gold">Meet Your AI Concierge</button>
             </div>
           </div>
-
-          <form id="chat-form" class="chat-input-bar">
-            <button type="button" id="btn-mic" class="btn btn-icon" title="Voice input (Speech-to-Text)">🎤</button>
-            <input
-              type="text"
-              id="chat-input"
-              placeholder="Ask Genie: 'I want something spicy under ₹300, vegetarian, without peanuts...'"
-              autocomplete="off"
-            />
-            <button type="submit" id="btn-send" class="btn btn-primary btn-glow">Send</button>
-          </form>
+          <a href="#concierge-workspace" class="scroll-cue" aria-label="Scroll to Concierge">&darr; Concierge</a>
         </section>
 
-        <aside class="side-panel">
-          <section class="card glass-panel side-card">
+        <!-- Concierge Workspace -->
+        <div id="concierge-workspace" class="chat-workspace">
+          <section class="chat-panel luxury-card">
             <div class="panel-header">
-              <h2>Live Cart</h2>
-              <button id="btn-clear-cart" class="btn btn-sm btn-ghost hidden">Clear</button>
+              <div class="panel-title-group">
+                <div class="title-row">
+                  <h2>Genie Concierge</h2>
+                  <span class="mcp-pill">MCP Connected &bull; 8 Tools</span>
+                </div>
+                <p class="muted">Good evening. I'm Genie, your personal dining concierge.</p>
+              </div>
+              <div class="chat-controls">
+                <label class="voice-toggle" title="Read Genie replies aloud">
+                  <input type="checkbox" id="tts-toggle" />
+                  <span>Voice Out</span>
+                </label>
+                <button id="btn-clear-chat" class="btn btn-sm btn-ghost">Clear</button>
+              </div>
             </div>
-            <div id="cart-body" class="card-scroll-body">
-              <p class="muted">Your cart is empty. Ask Genie or browse Restaurants to add dishes.</p>
+
+            <div id="chat-messages" class="chat-messages">
+              <div class="empty-state">
+                <p class="concierge-greeting">
+                  "Good evening. I'm Genie, your personal dining concierge. What would you love to enjoy today?"
+                </p>
+                <p class="muted" style="margin-top:8px;">
+                  Every recommendation is verified in backend code against your dietary profile, allergens, and budget.
+                </p>
+                <div class="suggestion-chips">
+                  <button class="chip" data-prompt="I want something spicy under ₹300, vegetarian, without peanuts">Spicy Vegetarian under ₹300 (No Peanuts)</button>
+                  <button class="chip" data-prompt="Get me a light lunch">Light Heritage Lunch</button>
+                  <button class="chip" data-prompt="Kuch meetha aur sasta mangwao under 200">Hinglish: Fine Dessert under ₹200</button>
+                  <button class="chip" data-prompt="Order 10 paneer biryanis for the office">Private Gathering (&gt; ₹2,000 Check)</button>
+                </div>
+              </div>
             </div>
+
+            <form id="chat-form" class="chat-input-bar">
+              <button type="button" id="btn-mic" class="btn btn-icon" title="Voice input (Speech-to-Text)" aria-label="Voice Input">Mic</button>
+              <input
+                type="text"
+                id="chat-input"
+                placeholder="Tell Genie your craving, spice level, or dietary preference..."
+                autocomplete="off"
+              />
+              <button type="submit" id="btn-send" class="btn btn-gold">Send</button>
+            </form>
           </section>
 
-          <section class="card glass-panel side-card">
-            <div class="panel-header">
-              <h2>Live Orders</h2>
-              <span class="live-dot" title="Connected to SSE stream">LIVE</span>
-            </div>
-            <div id="orders-body" class="card-scroll-body">
-              <p class="muted">No orders placed yet.</p>
-            </div>
-          </section>
-        </aside>
+          <aside class="side-panel">
+            <section class="luxury-card side-card">
+              <div class="panel-header">
+                <h2>Private Table Cart</h2>
+                <button id="btn-clear-cart" class="btn btn-sm btn-ghost hidden">Clear</button>
+              </div>
+              <div id="cart-body" class="card-scroll-body">
+                <p class="muted">Your table selection is empty. Ask Genie or explore the Dining Collection.</p>
+              </div>
+            </section>
+
+            <section class="luxury-card side-card">
+              <div class="panel-header">
+                <h2>Live Service Status</h2>
+                <span class="live-dot" title="Connected to SSE stream">LIVE</span>
+              </div>
+              <div id="orders-body" class="card-scroll-body">
+                <p class="muted">No active orders yet.</p>
+              </div>
+            </section>
+          </aside>
+        </div>
       </div>
     </main>
 
-    <!-- PAGE 2: EXPLORE RESTAURANTS & MENUS -->
+    <!-- PAGE 2: LUXURY RESTAURANT COLLECTION -->
     <section id="page-explore" class="page-view">
       <div class="page-scroll">
-        <div class="page-hero glass-panel">
-          <div class="hero-row">
-            <div>
-              <h2 class="gradient-text">Explore 120 Restaurants &amp; 3,000 Dishes</h2>
-              <p class="muted">Real-time ETAs, dietary compatibility, open/closed status, and allergen safety badges.</p>
-            </div>
+        <div class="page-hero luxury-card">
+          <div>
+            <span class="section-eyebrow">Curated Culinary Directory</span>
+            <h2 class="serif-title">The Dining Collection</h2>
+            <p class="muted">120 acclaimed kitchens across 6 cities with live ETAs, dietary verification, and allergen protection.</p>
           </div>
           <form id="explore-filter-form" class="filter-bar">
             <select id="exp-city" aria-label="City">
@@ -166,22 +163,23 @@
             <input type="number" id="exp-max-price" placeholder="Max ₹" min="50" class="filter-num" />
             <input type="number" id="exp-min-rating" placeholder="Min ★" min="1" max="5" step="0.1" class="filter-num" />
             <input type="number" id="exp-max-eta" placeholder="Max ETA (m)" min="10" class="filter-num" />
-            <label class="inline-check"><input type="checkbox" id="exp-veg" /> Veg only</label>
-            <button type="submit" class="btn btn-primary btn-glow">Search</button>
+            <label class="inline-check"><input type="checkbox" id="exp-veg" /> Vegetarian</label>
+            <button type="submit" class="btn btn-gold">Filter</button>
           </form>
         </div>
 
         <div id="explore-grid" class="explore-grid">
-          <div class="glass-panel empty-card"><p class="muted">Sign in to browse personalized restaurants and ETAs.</p></div>
+          <div class="luxury-card empty-card"><p class="muted">Sign in to explore the Dining Collection with personalized ETAs and safety badges.</p></div>
         </div>
       </div>
 
-      <!-- Menu Modal -->
+      <!-- Room-Service Menu Modal -->
       <div id="menu-drawer" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="menu-rest-name">
-        <div class="modal-content modal-wide glass-panel">
+        <div class="modal-content modal-wide luxury-card">
           <div class="modal-header">
             <div>
-              <h2 id="menu-rest-name">Restaurant Menu</h2>
+              <span class="section-eyebrow">In-Room &amp; Private Dining Menu</span>
+              <h2 id="menu-rest-name" class="serif-title">Restaurant Menu</h2>
               <p id="menu-rest-meta" class="muted"></p>
             </div>
             <button class="btn-close" data-close="menu-drawer" aria-label="Close Menu">&times;</button>
@@ -189,70 +187,85 @@
           <div id="menu-dishes-list" class="menu-dishes-grid"></div>
         </div>
       </div>
-    </section>
 
-    <!-- PAGE 3: MY ORDERS & LIVE STEPPER -->
-    <section id="page-orders" class="page-view">
-      <div class="page-scroll">
-        <div class="page-hero glass-panel hero-between">
-          <div>
-            <h2 class="gradient-text">My Orders &amp; Live Tracking</h2>
-            <p class="muted">Real-time SSE lifecycle: PLACED &rarr; ACCEPTED &rarr; PREPARING &rarr; OUT_FOR_DELIVERY &rarr; DELIVERED</p>
+      <!-- Detailed Dish View Modal -->
+      <div id="dish-detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dish-detail-name">
+        <div class="modal-content luxury-card" style="max-width:520px;">
+          <div class="modal-header">
+            <h2 id="dish-detail-name" class="serif-title">Dish Details</h2>
+            <button class="btn-close" data-close="dish-detail-modal" aria-label="Close Dish Details">&times;</button>
           </div>
-          <span class="live-dot">SSE LIVE</span>
-        </div>
-        <div id="full-orders-list" class="full-orders-grid">
-          <div class="glass-panel empty-card"><p class="muted">Sign in to view your orders.</p></div>
+          <img id="dish-detail-img" src="" alt="" class="dish-detail-img" />
+          <div id="dish-detail-body" class="dish-detail-body"></div>
         </div>
       </div>
     </section>
 
-    <!-- PAGE 4: GROUP ORDERING -->
+    <!-- PAGE 3: LIVE ORDER TRACKING -->
+    <section id="page-orders" class="page-view">
+      <div class="page-scroll">
+        <div class="page-hero luxury-card hero-between">
+          <div>
+            <span class="section-eyebrow">Real-Time Kitchen Telemetry</span>
+            <h2 class="serif-title">My Orders &amp; Live Tracking</h2>
+            <p class="muted">PLACED &rarr; ACCEPTED &rarr; PREPARING &rarr; OUT FOR DELIVERY &rarr; DELIVERED</p>
+          </div>
+          <span class="live-dot">SSE LIVE</span>
+        </div>
+        <div id="full-orders-list" class="full-orders-grid">
+          <div class="luxury-card empty-card"><p class="muted">Sign in to view your orders.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 4: GROUP TABLE ORDERING -->
     <section id="page-group" class="page-view">
       <div class="page-scroll">
-        <div class="page-hero glass-panel">
-          <h2 class="gradient-text">Group Ordering via Shared Link</h2>
-          <p class="muted">Host a group order, copy the shareable invitation link for friends, and import items into your cart with your safety guardrails enforced.</p>
+        <div class="page-hero luxury-card">
+          <span class="section-eyebrow">Shared Hospitality</span>
+          <h2 class="serif-title">Group Table Ordering</h2>
+          <p class="muted">Create a private invitation link for guests to add dishes, then import selections into your cart under your dietary guardrails.</p>
           <div class="group-actions-row">
-            <button id="btn-create-group" class="btn btn-primary btn-glow">Create New Group Order</button>
+            <button id="btn-create-group" class="btn btn-gold">Create Group Invitation</button>
             <form id="group-join-form" class="inline-form">
-              <input type="text" id="grp-join-id" placeholder="Or enter Group ID (grp_...)" required />
+              <input type="text" id="grp-join-id" placeholder="Enter Group ID (grp_...)" required />
               <button type="submit" class="btn btn-ghost">Load Group</button>
             </form>
           </div>
         </div>
 
-        <div id="group-active-box" class="glass-panel group-board hidden">
+        <div id="group-active-box" class="luxury-card group-board hidden">
           <div class="panel-header" style="flex-wrap:wrap;gap:10px;">
             <div>
-              <h3>Active Group: <code id="group-id-display"></code></h3>
+              <h3>Active Table: <code id="group-id-display"></code></h3>
               <p class="muted">Invite Link: <code id="group-link-display"></code></p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="btn-copy-group-link" class="btn btn-ghost">Copy Invite Link</button>
-              <button id="btn-import-group" class="btn btn-primary btn-glow">Import Group Items to My Cart</button>
+              <button id="btn-import-group" class="btn btn-gold">Import to My Cart</button>
             </div>
           </div>
           <div class="group-columns">
             <div id="group-items-list" class="group-items-list">No items yet.</div>
             <form id="group-add-form" class="auth-form">
-              <h4 style="margin:0 0 4px;">Add Item as Participant</h4>
-              <label>Your Name <input type="text" id="grp-name" placeholder="Aarav" required /></label>
+              <h4 style="margin:0 0 4px;">Add Selection as Guest</h4>
+              <label>Guest Name <input type="text" id="grp-name" placeholder="Aarav" required /></label>
               <label>Dish ID <input type="text" id="grp-dish" placeholder="D0001" required /></label>
               <label>Quantity <input type="number" id="grp-qty" value="1" min="1" max="20" /></label>
-              <button type="submit" class="btn btn-ghost full-width">Add Item to Group</button>
+              <button type="submit" class="btn btn-ghost full-width">Add to Group Table</button>
             </form>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- PAGE 5: MCP INTEGRATION SHOWCASE & PROFILE -->
+    <!-- PAGE 5: MCP ARCHITECTURE & GUEST PROFILE -->
     <section id="page-mcp" class="page-view">
       <div class="page-scroll">
-        <div class="glass-panel panel-pad">
-          <h2 class="gradient-text">MCP Architecture Flow</h2>
-          <p class="muted">Dietary, allergen, budget, and confirmation rules are enforced in backend Python &amp; SQLite — never by AI prompts alone.</p>
+        <div class="luxury-card panel-pad">
+          <span class="section-eyebrow">Open Protocol Infrastructure</span>
+          <h2 class="serif-title">MCP Integration Architecture</h2>
+          <p class="muted">Dietary, allergen, budget, and confirmation guardrails are enforced in backend Python &amp; SQLite — never by AI instructions alone.</p>
           <div class="arch-flow" aria-label="Architecture Flow">
             <div class="arch-node">AI Assistant<br/><small>Claude / Cursor / Genie</small></div>
             <span class="arch-arrow">&rarr;</span>
@@ -262,16 +275,16 @@
             <span class="arch-arrow">&rarr;</span>
             <div class="arch-node">Database<br/><small>SQLite WAL + SHA-256</small></div>
             <span class="arch-arrow">&rarr;</span>
-            <div class="arch-node">Order Lifecycle<br/><small>SSE Live Tracker</small></div>
+            <div class="arch-node">Order Lifecycle<br/><small>SSE Live Service</small></div>
           </div>
         </div>
 
         <div class="grid-2-responsive">
-          <div class="glass-panel panel-pad">
-            <h2 class="gradient-text">Profile, Safety &amp; Memory</h2>
-            <p class="muted">Changing diet, allergens, or lowering your budget purges unsafe cart items &amp; invalidates pending confirmations.</p>
+          <div class="luxury-card panel-pad">
+            <h2 class="serif-title">Guest Profile &amp; Safety</h2>
+            <p class="muted">Updating diet, allergens, or lowering your budget automatically purges unsafe items and invalidates pending confirmations.</p>
             <form id="profile-form" class="auth-form" style="margin-top:14px;">
-              <label>Name <input type="text" id="prof-name" required placeholder="Sign in first" /></label>
+              <label>Guest Name <input type="text" id="prof-name" required placeholder="Sign in first" /></label>
               <div class="grid-2">
                 <label>City
                   <select id="prof-city">
@@ -279,17 +292,17 @@
                     <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
                   </select>
                 </label>
-                <label>Diet
+                <label>Dietary Preference
                   <select id="prof-diet">
-                    <option value="veg">Veg</option>
+                    <option value="veg">Vegetarian</option>
                     <option value="jain">Jain</option>
                     <option value="eggetarian">Eggetarian</option>
-                    <option value="nonveg">Non-Veg</option>
+                    <option value="nonveg">Non-Vegetarian</option>
                   </select>
                 </label>
               </div>
               <label>Delivery Address <input type="text" id="prof-address" required placeholder="Indiranagar, Bengaluru" /></label>
-              <label>Allergens (comma-separated) <input type="text" id="prof-allergens" placeholder="peanut, dairy, shellfish" /></label>
+              <label>Declared Allergens (comma-separated) <input type="text" id="prof-allergens" placeholder="peanut, dairy, shellfish" /></label>
               <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" value="500" /></label>
               <div class="pref-box">
                 <div class="pref-header">
@@ -302,21 +315,21 @@
                 </div>
                 <div id="pref-learned" class="muted" style="font-size:12px;"></div>
               </div>
-              <button type="submit" class="btn btn-primary btn-glow full-width">Save Profile &amp; Preferences</button>
+              <button type="submit" class="btn btn-gold full-width">Save Guest Profile</button>
             </form>
           </div>
 
-          <div class="glass-panel panel-pad">
-            <h2 class="gradient-text">Streamable HTTP MCP Integration</h2>
-            <p class="muted">Connect any MCP-compatible assistant using Bearer authentication.</p>
+          <div class="luxury-card panel-pad">
+            <h2 class="serif-title">Streamable HTTP MCP Connection</h2>
+            <p class="muted">Connect external MCP-compatible assistants using per-user Bearer authentication.</p>
             <div class="code-box" style="margin-top:14px;">
               <div><strong>Endpoint:</strong> <code id="mcp-url"></code></div>
               <div><strong>Transport:</strong> <code>Streamable HTTP</code></div>
-              <div><strong>Token Status:</strong> <span id="mcp-token-display" class="muted">(sign in to generate a token)</span></div>
+              <div><strong>Authorization:</strong> <span id="mcp-token-display" class="muted">(sign in to generate a token)</span></div>
             </div>
             <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
               <button id="btn-copy-endpoint" class="btn btn-ghost" style="flex:1;">Copy Endpoint</button>
-              <button id="btn-copy-token" class="btn btn-primary btn-glow" style="flex:1;">Copy Bearer Token</button>
+              <button id="btn-copy-token" class="btn btn-gold" style="flex:1;">Copy Bearer Token</button>
             </div>
             <div class="code-box" style="margin-top:14px;">
               <strong>8 Typed MCP Tools:</strong>
@@ -330,41 +343,41 @@
 
     <!-- Mobile Floating Cart Bar & Bottom Navigation -->
     <div id="mobile-cart-bar" class="mobile-cart-bar hidden" role="region" aria-label="Mobile Cart Summary">
-      <button id="btn-open-mobile-cart" class="btn btn-primary btn-glow full-width">
+      <button id="btn-open-mobile-cart" class="btn btn-gold full-width">
         <span id="mobile-cart-summary">Cart (0) • ₹0</span>
       </button>
     </div>
 
-    <nav class="mobile-bottom-nav glass-bar" aria-label="Mobile Navigation">
-      <button class="nav-btn active" data-page="chat">💬<span>Chat</span></button>
-      <button class="nav-btn" data-page="explore">🍽️<span>Explore</span></button>
-      <button class="nav-btn" data-page="orders">📦<span>Orders</span></button>
-      <button class="nav-btn" data-page="group">👥<span>Group</span></button>
-      <button class="nav-btn" data-page="mcp">⚙️<span>Profile</span></button>
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+      <button class="nav-btn active" data-page="chat">Concierge</button>
+      <button class="nav-btn" data-page="explore">Dining</button>
+      <button class="nav-btn" data-page="orders">Orders</button>
+      <button class="nav-btn" data-page="group">Group</button>
+      <button class="nav-btn" data-page="mcp">Profile</button>
     </nav>
   </div>
 
-  <!-- Order Confirmation Modal (Replaces native window.confirm) -->
+  <!-- Order Confirmation Modal -->
   <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-    <div class="modal-content glass-panel">
+    <div class="modal-content luxury-card">
       <div class="modal-header">
-        <h2 id="confirm-title" class="gradient-text">Confirm Your Order</h2>
+        <h2 id="confirm-title" class="serif-title">Confirm Private Order</h2>
         <button class="btn-close" data-close="confirm-modal" aria-label="Close Confirmation">&times;</button>
       </div>
       <div id="confirm-summary-body" class="code-box"></div>
       <div id="confirm-warnings" class="hidden"></div>
       <div style="display:flex;gap:10px;">
         <button type="button" class="btn btn-ghost" style="flex:1;" data-close="confirm-modal">Cancel</button>
-        <button type="button" id="btn-confirm-place-order" class="btn btn-primary btn-glow" style="flex:1.4;">Confirm &amp; Place Order</button>
+        <button type="button" id="btn-confirm-place-order" class="btn btn-gold" style="flex:1.4;">Confirm &amp; Place Order</button>
       </div>
     </div>
   </div>
 
   <!-- Mobile Cart Sheet Modal -->
   <div id="mobile-cart-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-cart-title">
-    <div class="modal-content glass-panel">
+    <div class="modal-content luxury-card">
       <div class="modal-header">
-        <h2 id="mobile-cart-title" class="gradient-text">Your Cart</h2>
+        <h2 id="mobile-cart-title" class="serif-title">Private Table Cart</h2>
         <button class="btn-close" data-close="mobile-cart-modal" aria-label="Close Cart">&times;</button>
       </div>
       <div id="mobile-cart-body" class="card-scroll-body" style="max-height:60dvh;"></div>
@@ -373,26 +386,26 @@
 
   <!-- Auth Modal -->
   <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-    <div class="modal-content glass-panel">
+    <div class="modal-content luxury-card">
       <div class="modal-header">
-        <h2 id="auth-title" class="gradient-text">Sign In to Twiggy Genie</h2>
+        <h2 id="auth-title" class="serif-title">Guest Sign In</h2>
         <button class="btn-close" data-close="auth-modal" aria-label="Close Sign In">&times;</button>
       </div>
       <div class="tabs">
         <button class="tab active" data-tab="login">Log In</button>
-        <button class="tab" data-tab="signup">Sign Up</button>
+        <button class="tab" data-tab="signup">Register</button>
         <button class="tab" data-tab="quick">Quick Demo</button>
       </div>
 
       <form id="login-form" class="auth-form">
-        <label>Email <input type="email" id="login-email" required placeholder="you@example.com" /></label>
+        <label>Email <input type="email" id="login-email" required placeholder="guest@example.com" /></label>
         <label>Password <input type="password" id="login-password" required placeholder="••••••" /></label>
-        <button type="submit" class="btn btn-primary btn-glow full-width">Log In</button>
+        <button type="submit" class="btn btn-gold full-width">Log In</button>
       </form>
 
       <form id="signup-form" class="auth-form hidden">
-        <label>Name <input type="text" id="signup-name" required placeholder="Sunil Kumar" /></label>
-        <label>Email <input type="email" id="signup-email" required placeholder="you@example.com" /></label>
+        <label>Full Name <input type="text" id="signup-name" required placeholder="Sunil Kumar" /></label>
+        <label>Email <input type="email" id="signup-email" required placeholder="guest@example.com" /></label>
         <label>Password <input type="password" id="signup-password" required minlength="4" placeholder="At least 4 chars" /></label>
         <div class="grid-2">
           <label>City
@@ -401,23 +414,23 @@
               <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
             </select>
           </label>
-          <label>Diet
+          <label>Dietary Preference
             <select id="signup-diet">
-              <option value="veg">Veg</option>
+              <option value="veg">Vegetarian</option>
               <option value="jain">Jain</option>
               <option value="eggetarian">Eggetarian</option>
-              <option value="nonveg">Non-Veg</option>
+              <option value="nonveg">Non-Vegetarian</option>
             </select>
           </label>
         </div>
         <label>Delivery Address <input type="text" id="signup-address" placeholder="Indiranagar, Bengaluru" /></label>
         <label>Allergens (comma-separated) <input type="text" id="signup-allergens" placeholder="peanut, dairy, shellfish" /></label>
         <label>Default Budget (₹) <input type="number" id="signup-budget" value="500" min="50" /></label>
-        <button type="submit" class="btn btn-primary btn-glow full-width">Create Account</button>
+        <button type="submit" class="btn btn-gold full-width">Create Guest Profile</button>
       </form>
 
       <form id="quick-form" class="auth-form hidden">
-        <p class="muted">Creates an instant session via <code>POST /api/eval/token</code>.</p>
+        <p class="muted">Creates an instant guest session via <code>POST /api/eval/token</code>.</p>
         <div class="grid-2">
           <label>City
             <select id="quick-city">
@@ -425,23 +438,23 @@
               <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
             </select>
           </label>
-          <label>Diet
+          <label>Dietary Preference
             <select id="quick-diet">
-              <option value="veg">Veg</option>
+              <option value="veg">Vegetarian</option>
               <option value="jain">Jain</option>
               <option value="eggetarian">Eggetarian</option>
-              <option value="nonveg">Non-Veg</option>
+              <option value="nonveg">Non-Vegetarian</option>
             </select>
           </label>
         </div>
         <label>Allergens (comma-separated) <input type="text" id="quick-allergens" placeholder="peanut" /></label>
         <label>Budget (₹) <input type="number" id="quick-budget" value="500" min="50" /></label>
-        <button type="submit" class="btn btn-primary btn-glow full-width">Start Instant Session</button>
+        <button type="submit" class="btn btn-gold full-width">Start Instant Session</button>
       </form>
       <p id="auth-error" class="error-text"></p>
     </div>
   </div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>
