@@ -55,3 +55,13 @@ def run_migrations(conn: sqlite3.Connection) -> None:
             "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
             (3, "group_orders_expires_at", datetime.now(timezone.utc).isoformat()),
         )
+
+    # Migration 4: Add cart_hash to order_confirmations
+    if 4 not in applied:
+        conf_cols = [r["name"] for r in conn.execute("PRAGMA table_info(order_confirmations)").fetchall()]
+        if conf_cols and "cart_hash" not in conf_cols:
+            conn.execute("ALTER TABLE order_confirmations ADD COLUMN cart_hash TEXT NOT NULL DEFAULT '';")
+        conn.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)",
+            (4, "order_confirmations_cart_hash", datetime.now(timezone.utc).isoformat()),
+        )
