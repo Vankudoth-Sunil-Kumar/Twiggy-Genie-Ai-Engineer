@@ -99,13 +99,14 @@ def _tool_declarations() -> list[types.Tool]:
                 ),
                 types.FunctionDeclaration(
                     name="add_to_cart",
-                    description="Add a dish to the cart (quantity=0 removes it). Enforces diet, allergen, and open-restaurant guardrails.",
+                    description="Add a dish to the cart (quantity=0 removes it). Enforces diet, allergen, open-restaurant, and optional max_budget guardrails.",
                     parameters=types.Schema(
                         type=types.Type.OBJECT,
                         properties={
                             "dish_id": types.Schema(type=types.Type.STRING),
                             "quantity": types.Schema(type=types.Type.INTEGER),
                             "replace_cart": types.Schema(type=types.Type.BOOLEAN),
+                            "max_budget": types.Schema(type=types.Type.INTEGER),
                         },
                         required=["dish_id"],
                     ),
@@ -128,6 +129,7 @@ def _tool_declarations() -> list[types.Tool]:
                         properties={
                             "confirmation_id": types.Schema(type=types.Type.STRING),
                             "high_value_confirmed": types.Schema(type=types.Type.BOOLEAN),
+                            "budget_override_confirmed": types.Schema(type=types.Type.BOOLEAN),
                         },
                         required=["confirmation_id"],
                     ),
@@ -285,6 +287,7 @@ async def run_agent_stream(
     final_reply = ""
     total_input_tokens = 0
     total_output_tokens = 0
+    previewed_this_turn = False
 
     for _ in range(8):
         response = None
@@ -335,7 +338,18 @@ async def run_agent_stream(
             fn_args = dict(fc.args or {})
             yield {"type": "tool_call", "name": fn_name, "args": fn_args}
 
-            result = await invoke_mcp_tool(user, fn_name, fn_args)
+            if fn_name == "preview_order":
+                previewed_this_turn = True
+            if fn_name == "place_order" and previewed_this_turn:
+                result = {
+                    "error": (
+                        "Blocked by confirmation guardrail: you must present the preview_order summary "
+                        "to the user and wait for their explicit confirmation in the next turn before calling place_order."
+                    ),
+                    "guardrail_blocked": True,
+                }
+            else:
+                result = await invoke_mcp_tool(user, fn_name, fn_args)
             with db_session() as conn:
                 cart_snapshot = commerce.view_cart(conn, user)
 
