@@ -501,7 +501,8 @@ h4 {
   flex-direction: column;
   gap: 20px;
 }
-.page-hero { padding: 24px; gap: 14px; }
+.page-scroll > * { flex-shrink: 0; }
+.page-hero { padding: 24px; gap: 14px; flex-shrink: 0; }
 .hero-between { flex-direction: row; justify-content: space-between; align-items: center; }
 .page-hero h2 { font-size: 30px; }
 
