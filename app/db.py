@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS order_confirmations (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     cart_snapshot_json TEXT NOT NULL,
+    cart_hash TEXT NOT NULL DEFAULT '',
     total_amount INTEGER NOT NULL,
     requires_high_value_ack INTEGER NOT NULL DEFAULT 0,
     expires_at REAL NOT NULL,
