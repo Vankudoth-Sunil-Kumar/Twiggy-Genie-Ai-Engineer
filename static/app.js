@@ -313,17 +313,43 @@ async function bootstrapUser() {
 
 // --- Explore Restaurants & Menus ---
 
-function cuisineEmoji(cuisine) {
-  const c = (cuisine || "").toLowerCase();
-  if (c.includes("biryani")) return "🍛";
-  if (c.includes("south")) return "🥞";
-  if (c.includes("north")) return "🍲";
-  if (c.includes("chinese")) return "🥡";
-  if (c.includes("dessert")) return "🍮";
-  if (c.includes("healthy")) return "🥗";
-  if (c.includes("seafood")) return "🦐";
-  if (c.includes("street")) return "🌮";
-  return "🍽️";
+function restaurantImageFor(r) {
+  const c = (r.cuisine || "").toLowerCase();
+  if (c.includes("south")) return "/static/images/interior_south_indian.jpg";
+  if (c.includes("chinese")) return "/static/images/interior_asian.jpg";
+  if (c.includes("dessert")) return "/static/images/dish_dessert.jpg";
+  if (c.includes("healthy")) return "/static/images/dish_healthy.jpg";
+  if (c.includes("seafood")) return "/static/images/dish_seafood.jpg";
+  if (c.includes("street")) return "/static/images/dish_street_food.jpg";
+  return "/static/images/interior_north_indian.jpg";
+}
+
+function dishImageFor(name, vegType) {
+  const n = (name || "").toLowerCase();
+  const isVeg = vegType === "veg";
+  if (n.includes("biryani") || n.includes("pulao")) {
+    return isVeg ? "/static/images/dish_veg_biryani.jpg" : "/static/images/dish_nonveg_biryani.jpg";
+  }
+  if (n.includes("dosa") || n.includes("idli") || n.includes("vada") || n.includes("uttapam")) {
+    return "/static/images/dish_masala_dosa.jpg";
+  }
+  if (n.includes("prawn") || n.includes("fish") || n.includes("crab") || n.includes("seafood")) {
+    return isVeg ? "/static/images/dish_paneer_tikka.jpg" : "/static/images/dish_seafood.jpg";
+  }
+  if (n.includes("rasmalai") || n.includes("jamun") || n.includes("halwa") || n.includes("kheer") || n.includes("cake") || n.includes("dessert") || n.includes("ice")) {
+    return "/static/images/dish_dessert.jpg";
+  }
+  if (n.includes("salad") || n.includes("quinoa") || n.includes("bowl") || n.includes("soup")) {
+    return "/static/images/dish_healthy.jpg";
+  }
+  if (n.includes("noodle") || n.includes("manchurian") || n.includes("fried rice") || n.includes("hakka")) {
+    return "/static/images/dish_chinese.jpg";
+  }
+  if (n.includes("chaat") || n.includes("samosa") || n.includes("pav") || n.includes("tikki")) {
+    return "/static/images/dish_street_food.jpg";
+  }
+  if (isVeg) return "/static/images/dish_paneer_tikka.jpg";
+  return "/static/images/dish_nonveg_biryani.jpg";
 }
 
 async function loadRestaurants() {
@@ -353,36 +379,37 @@ async function loadRestaurants() {
 function renderRestaurants(list) {
   const grid = $("explore-grid");
   if (!list.length) {
-    grid.innerHTML = `<div class="glass-panel empty-card"><p class="muted">No matching open restaurants found.</p></div>`;
+    grid.innerHTML = `<div class="luxury-card empty-card"><p class="muted">No matching kitchens found for your filters.</p></div>`;
     return;
   }
   grid.innerHTML = list.map((r) => `
-    <div class="rest-card glass-panel" data-tilt>
-      <div>
-        <div class="rest-banner"></div>
-        <div class="rest-top">
-          <div style="display:flex;gap:10px;align-items:center;">
-            <div class="food-thumb" aria-hidden="true">${cuisineEmoji(r.cuisine)}</div>
+    <article class="rest-card luxury-card">
+      <div class="rest-img-wrap">
+        <img src="${restaurantImageFor(r)}" alt="${escapeHtml(r.name)} dining room" class="rest-img" loading="lazy" />
+        <span class="rest-status-tag">${r.is_open ? "Open Now" : "Closed"}</span>
+      </div>
+      <div class="rest-body">
+        <div>
+          <div class="rest-top">
             <div>
               <h3>${escapeHtml(r.name)}</h3>
-              <p class="muted" style="margin-top:2px;">${escapeHtml(r.cuisine)} &bull; ${escapeHtml(r.city)}</p>
+              <p class="muted" style="margin-top:2px;">${escapeHtml(r.cuisine)} &bull; ${escapeHtml(r.city)} &bull; ${"₹".repeat(Math.max(1, Number(r.price_band || 2)))}</p>
             </div>
+            <span class="rating-pill">★ ${Number(r.rating).toFixed(1)}</span>
           </div>
-          <span class="rating-pill">★ ${Number(r.rating).toFixed(1)}</span>
+          <p class="muted" style="font-size:12px;margin-top:8px;">${escapeHtml(r.description)}</p>
         </div>
-        <p class="muted" style="font-size:12px;margin-top:8px;">${escapeHtml(r.description)}</p>
-      </div>
-      <div>
-        <div class="tag-row" style="margin-bottom:12px;">
-          <span class="tag">${r.is_open ? "🟢 Open" : "🔴 Closed"}</span>
-          <span class="tag">ETA ~${Number(r.estimated_eta_minutes)}m</span>
-          <span class="tag">${Number(r.matching_safe_dishes_count)} safe dishes</span>
+        <div>
+          <div class="tag-row" style="margin-bottom:12px;">
+            <span class="tag">ETA ~${Number(r.estimated_eta_minutes)}m</span>
+            <span class="tag">${Number(r.matching_safe_dishes_count)} safe dishes</span>
+            <span class="tag">${escapeHtml(r.open_hours)}</span>
+          </div>
+          <button class="btn btn-gold full-width" onclick="openRestaurantMenu('${escapeHtml(r.id)}')">Explore Menu</button>
         </div>
-        <button class="btn btn-primary btn-glow full-width" onclick="openRestaurantMenu('${escapeHtml(r.id)}')">View Menu &amp; Order</button>
       </div>
-    </div>
+    </article>
   `).join("");
-  bindTiltCards();
 }
 
 $("explore-filter-form").addEventListener("submit", (e) => {
@@ -390,42 +417,73 @@ $("explore-filter-form").addEventListener("submit", (e) => {
   loadRestaurants();
 });
 
+let currentMenuDishes = {};
+
 window.openRestaurantMenu = async (restaurantId) => {
   try {
     const data = await api(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
     const r = data.restaurant;
-    $("menu-rest-name").textContent = `${r.name} (${r.id})`;
-    $("menu-rest-meta").textContent = `${r.cuisine} • ${r.city} • ★ ${r.rating} • Travel ~${r.travel_minutes}m`;
+    $("menu-rest-name").textContent = r.name;
+    $("menu-rest-meta").textContent = `${r.cuisine} • ${r.city} • ★ ${r.rating} • ${r.is_open ? "Open" : "Closed"} • Travel ~${r.travel_minutes}m`;
+    currentMenuDishes = {};
     $("menu-dishes-list").innerHTML = (data.dishes || []).map((d) => {
+      currentMenuDishes[d.id] = d;
       const safe = d.safe_for_user;
+      const imgUrl = dishImageFor(d.name, d.veg_type);
       const reason = !d.diet_ok
         ? `Incompatible with ${state.user?.diet} diet`
         : d.allergen_conflicts?.length
           ? `Contains allergen: ${d.allergen_conflicts.join(", ")}`
-          : "Safe for your profile";
+          : d.jain_friendly
+            ? "Jain & Vegetarian Verified"
+            : "Verified Safe for Your Profile";
+      const allergText = d.allergens?.length ? `Allergens: ${d.allergens.join(", ")}` : "No declared allergens";
       return `
-        <div class="dish-card ${safe ? "" : "unsafe"}">
-          <div>
-            <div style="display:flex;justify-content:space-between;gap:8px;">
-              <strong>${escapeHtml(d.name)}</strong>
-              <strong>₹${Number(d.price)}</strong>
+        <article class="dish-card ${safe ? "" : "unsafe"}">
+          <img src="${imgUrl}" alt="${escapeHtml(d.name)}" class="dish-img" loading="lazy" onclick="openDishDetail('${escapeHtml(d.id)}')" />
+          <div class="dish-body">
+            <div>
+              <div style="display:flex;justify-content:space-between;gap:8px;">
+                <strong style="cursor:pointer;" onclick="openDishDetail('${escapeHtml(d.id)}')">${escapeHtml(d.name)}</strong>
+                <strong>₹${Number(d.price)}</strong>
+              </div>
+              <div class="muted" style="font-size:12px;margin-top:2px;">
+                ${escapeHtml(d.veg_type).toUpperCase()} &bull; Spice ${Number(d.spice_level)}/5 &bull; ETA ${Number(d.eta_minutes)}m
+              </div>
+              <div class="muted" style="font-size:11px;margin-top:2px;">${escapeHtml(allergText)}</div>
+              <div class="${safe ? "safety-ok" : "safety-bad"}" style="margin-top:4px;">${escapeHtml(reason)}</div>
             </div>
-            <div class="muted" style="font-size:12px;">
-              ${escapeHtml(d.veg_type).toUpperCase()} &bull; Spice ${Number(d.spice_level)}/5 &bull; ETA ${Number(d.eta_minutes)}m
-            </div>
-            <div class="${safe ? "safety-ok" : "safety-bad"}" style="margin-top:4px;">${escapeHtml(reason)}</div>
+            <button
+              class="btn btn-sm ${safe ? "btn-gold" : "btn-ghost"}"
+              onclick="addDishFromExplore('${escapeHtml(d.id)}')"
+            >${safe ? "Add to Cart" : "Try Add (Guardrail)"}</button>
           </div>
-          <button
-            class="btn btn-sm ${safe ? "btn-primary btn-glow" : "btn-ghost"}"
-            onclick="addDishFromExplore('${escapeHtml(d.id)}')"
-          >${safe ? "Add to Cart" : "Try Add (Guardrail)"}</button>
-        </div>
+        </article>
       `;
     }).join("");
     openModal("menu-drawer");
   } catch (err) {
     alert(err.message);
   }
+};
+
+window.openDishDetail = (dishId) => {
+  const d = currentMenuDishes[dishId];
+  if (!d) return;
+  $("dish-detail-name").textContent = d.name;
+  $("dish-detail-img").src = dishImageFor(d.name, d.veg_type);
+  $("dish-detail-img").alt = d.name;
+  const allerg = d.allergens?.length ? d.allergens.join(", ") : "None";
+  $("dish-detail-body").innerHTML = `
+    <div style="display:flex;justify-content:space-between;font-size:16px;">
+      <span>${escapeHtml(d.veg_type).toUpperCase()} ${d.jain_friendly ? "• Jain Friendly" : ""}</span>
+      <strong>₹${Number(d.price)}</strong>
+    </div>
+    <div class="muted">Spice Level: ${Number(d.spice_level)} / 5 &bull; Prep: ${Number(d.prep_minutes)}m &bull; Total ETA: ${Number(d.eta_minutes)}m &bull; ★ ${Number(d.rating).toFixed(1)}</div>
+    <div class="muted">Declared Allergens: ${escapeHtml(allerg)}</div>
+    <button class="btn btn-gold full-width" onclick="closeModal('dish-detail-modal'); addDishFromExplore('${escapeHtml(d.id)}')">Add to Private Cart</button>
+  `;
+  openModal("dish-detail-modal");
 };
 
 window.addDishFromExplore = async (dishId) => {
@@ -472,11 +530,15 @@ function renderCart(cart) {
   let html = `<div class="muted" style="margin-bottom:8px;">From <strong>${escapeHtml(cart.restaurant_name)}</strong> &bull; ETA ${Number(cart.eta_minutes)} min</div>`;
   for (const item of cart.items) {
     const safeDishId = escapeHtml(item.dish_id);
+    const thumb = dishImageFor(item.name, item.veg_type);
     html += `
       <div class="cart-item">
-        <div>
-          <div><strong>${escapeHtml(item.name)}</strong></div>
-          <div class="muted">₹${Number(item.unit_price)} &times; ${Number(item.quantity)} = ₹${Number(item.line_total)}</div>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <img src="${thumb}" alt="${escapeHtml(item.name)}" class="cart-thumb" />
+          <div style="min-width:0;">
+            <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${escapeHtml(item.name)}</strong></div>
+            <div class="muted">₹${Number(item.unit_price)} &times; ${Number(item.quantity)} = ₹${Number(item.line_total)}</div>
+          </div>
         </div>
         <div class="qty-controls">
           <button class="qty-btn" onclick="updateQty('${safeDishId}', ${Number(item.quantity) - 1})">-</button>
