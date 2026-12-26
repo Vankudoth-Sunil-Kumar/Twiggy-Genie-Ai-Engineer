@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import math
 import re
@@ -362,6 +364,7 @@ def add_to_cart(
     dish_id: str,
     quantity: int = 1,
     replace_cart: bool = False,
+    max_budget: int | None = None,
 ) -> dict[str, Any]:
     """Add or update a dish in the user's cart, enforcing open-restaurant, diet, and allergen guardrails."""
     if quantity < 0:
@@ -427,7 +430,15 @@ def add_to_cart(
             (user["id"], dish["id"], restaurant["id"], quantity),
         )
 
-    return view_cart(conn, user)
+    updated_cart = view_cart(conn, user)
+    if max_budget is not None and updated_cart["total_amount"] > int(max_budget):
+        conn.rollback()
+        raise GuardrailError(
+            f"Blocked by budget guardrail: total ₹{updated_cart['total_amount']} "
+            f"(subtotal ₹{updated_cart['subtotal']} + delivery ₹{updated_cart['delivery_fee']}) "
+            f"exceeds requested budget ₹{max_budget}."
+        )
+    return updated_cart
 
 
 def set_cart_item_quantity(
@@ -452,6 +463,22 @@ def set_cart_item_quantity(
     return add_to_cart(conn, user, dish_id=dish_id, quantity=quantity)
 
 
+def _cart_snapshot_hash(user_id: str, cart: dict[str, Any]) -> str:
+    """Compute a deterministic SHA-256 hash binding confirmation_id to user, items, and totals."""
+    payload = json.dumps(
+        {
+            "user_id": user_id,
+            "restaurant_id": cart["restaurant_id"],
+            "items": cart["items"],
+            "subtotal": cart["subtotal"],
+            "delivery_fee": cart["delivery_fee"],
+            "total_amount": cart["total_amount"],
+        },
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def preview_order(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, Any]:
     """Validate cart, compute totals/ETA, and issue a short-lived confirmation_id."""
     cart = view_cart(conn, user)
@@ -473,17 +500,20 @@ def preview_order(conn: sqlite3.Connection, user: dict[str, Any]) -> dict[str, A
     confirmation_id = f"conf_{uuid.uuid4().hex[:12]}"
     requires_high_value = cart["total_amount"] > HIGH_VALUE_THRESHOLD_INR
     expires_at = time.time() + CONFIRMATION_TTL_SECONDS
+    snap_json = json.dumps(cart["items"])
+    snap_hash = _cart_snapshot_hash(user["id"], cart)
 
     conn.execute(
         """
         INSERT INTO order_confirmations (
-            id, user_id, cart_snapshot_json, total_amount, requires_high_value_ack, expires_at, used
-        ) VALUES (?, ?, ?, ?, ?, ?, 0)
+            id, user_id, cart_snapshot_json, cart_hash, total_amount, requires_high_value_ack, expires_at, used
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0)
         """,
         (
             confirmation_id,
             user["id"],
-            json.dumps(cart["items"]),
+            snap_json,
+            snap_hash,
             cart["total_amount"],
             1 if requires_high_value else 0,
             expires_at,
@@ -522,6 +552,7 @@ def place_order(
     *,
     confirmation_id: str,
     high_value_confirmed: bool = False,
+    budget_override_confirmed: bool = False,
 ) -> dict[str, Any]:
     """Place an order atomically using a valid, unexpired confirmation_id from preview_order."""
     if not confirmation_id or not confirmation_id.strip():
@@ -555,13 +586,26 @@ def place_order(
         if conflicts:
             raise GuardrailError(f"Dish '{item['name']}' contains your allergen(s): {conflicts}.")
 
-    if json.dumps(cart["items"]) != conf["cart_snapshot_json"]:
+    current_hash = _cart_snapshot_hash(user["id"], cart)
+    stored_hash = conf["cart_hash"] if "cart_hash" in conf.keys() and conf["cart_hash"] else ""
+    if (stored_hash and not hmac.compare_digest(stored_hash, current_hash)) or (
+        json.dumps(cart["items"]) != conf["cart_snapshot_json"]
+    ):
         raise GuardrailError("Cart changed after preview_order. Please call preview_order again.")
 
     if conf["requires_high_value_ack"] and not high_value_confirmed:
         raise GuardrailError(
             f"Order total ₹{cart['total_amount']} exceeds ₹{HIGH_VALUE_THRESHOLD_INR}. "
             "Explicit user re-confirmation (high_value_confirmed=true) is required."
+        )
+
+    default_budget = user.get("default_budget")
+    if default_budget and cart["total_amount"] > int(default_budget) and not (
+        budget_override_confirmed or high_value_confirmed
+    ):
+        raise GuardrailError(
+            f"Order total ₹{cart['total_amount']} (subtotal ₹{cart['subtotal']} + delivery ₹{cart['delivery_fee']}) "
+            f"exceeds your budget of ₹{default_budget}. Explicit approval (budget_override_confirmed=true) is required."
         )
 
     # Atomic single-use claim to prevent duplicate orders under concurrent requests
