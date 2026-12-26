@@ -1,13 +1,20 @@
 # Twiggy Genie — AI Food Ordering over MCP
 
-Twiggy Genie is a full-stack AI food-ordering platform built for **6 cities, 120 restaurants, and 3,000 dishes**, exposing:
-1. **Twiggy Commerce API** (`FastAPI` + `SQLite`): restaurant search with filters & distance-based ETA, menus, per-user carts, and an async order-status simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`).
-2. **Twiggy MCP Server** (`mcp` Python SDK, Streamable HTTP at `/mcp`): per-user Bearer token authentication and 8 typed MCP tools.
-3. **Genie Web App** (`static/` + Google Gemini `gemini-3.5-flash-lite`): SSE streaming chat with visible tool-call traces, live cart panel, live order tracker (SSE), preference memory, Hinglish support, and Web Speech API voice ordering.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Twiggy Genie is an agentic food-ordering platform built for **6 Indian cities, 120 restaurants, and 3,000 dishes**, exposing:
+1. **Twiggy Commerce API** (`FastAPI` + `SQLite`): restaurant search with 6 filters, Haversine distance-based ETA, distance-based `delivery_fee`, per-user carts, atomic order confirmation, and a background order-status simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`).
+2. **Twiggy MCP Server** (`mcp` 2.4.0 Python SDK, Streamable HTTP at `/mcp`): per-user Bearer token authentication (`Authorization: Bearer <token>`) and 8 typed MCP tools with Pydantic input & output schemas.
+3. **Genie AI Web App** (`static/` + Google Gemini `gemini-3.5-flash-lite`): responsive 5-page 3D glassmorphism UI (`Genie Chat`, `Restaurants`, `My Orders`, `Group Order`, `MCP & Profile`), SSE streaming tool-call traces, live cart & mobile cart sheet, SSE live order tracker, editable preference memory, Hinglish support, and Web Speech API voice ordering.
+
+---
 
 ## Quick Start
 
 ```bash
+git clone https://github.com/Vankudoth-Sunil-Kumar/Twiggy-Genie-Ai-Engineer.git
+cd Twiggy-Genie-Ai-Engineer
+cp .env.example .env
 pip install -r requirements.txt
 export GEMINI_API_KEY="your-gemini-api-key"
 uvicorn app.main:app --host 0.0.0.0 --port 8000
@@ -15,7 +22,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 Open `http://localhost:8000` in your browser.
 
-## Getting a Test Token & Connecting to `/mcp`
+---
+
+## Getting a Test Token & Connecting an MCP Client
 
 ### 1. Issue an Eval / Test Bearer Token
 
@@ -30,66 +39,66 @@ Response:
 {"token": "twg_..."}
 ```
 
-### 2. Connect an MCP Client (Streamable HTTP)
+### 2. Connect to `/mcp` (Streamable HTTP)
 
 - **Endpoint**: `http://localhost:8000/mcp`
 - **Transport**: Streamable HTTP
 - **Header**: `Authorization: Bearer <token>`
 
-Exposed MCP tools:
-- `search_restaurants`
-- `get_menu`
-- `add_to_cart`
-- `view_cart`
-- `preview_order` (returns a single-use, 10-minute `confirmation_id`)
-- `place_order` (requires `confirmation_id`; orders > ₹2,000 require `high_value_confirmed=true`)
-- `track_order`
-- `cancel_order`
+**Claude Desktop / Cursor (`mcpServers` config):**
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "http://localhost:8000/mcp",
+      "headers": {
+        "Authorization": "Bearer twg_YOUR_TOKEN_HERE"
+      }
+    }
+  }
+}
+```
 
-## Code-Level Guardrails
+**MCP Inspector:**
+```bash
+npx @modelcontextprotocol/inspector
+# Select Transport: Streamable HTTP
+# URL: http://localhost:8000/mcp
+# Add Header: Authorization: Bearer twg_YOUR_TOKEN_HERE
+```
 
-- **Diet & Allergen Enforcement**: Enforced in `app/commerce.py` (`add_to_cart` & `preview_order`)—not just in the system prompt.
-- **Confirmation ID Flow**: `place_order` rejects any request without a valid, unexpired, unused `confirmation_id` from `preview_order` matching the current cart snapshot.
-- **High-Value Re-Confirmation (> ₹2,000)**: Orders above ₹2,000 require `high_value_confirmed=true` on `place_order`.
-- **Closed Restaurants**: Restaurants with `is_open: false` cannot accept cart additions or orders.
-- **Prompt Injection Defense**: Merchant descriptions are sanitized via `commerce.sanitize_description` and treated as untrusted data.
+**8 Exposed MCP Tools:** `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+
+---
 
 ## Tests & Evaluations
 
-### Run Unit & Integration Tests
+### Unit, Security & Real MCP Client Tests
 ```bash
 python -m pytest -v
 ```
-All **10 test suites** pass:
-- `test_eval_token_and_profile`
-- `test_signup_login_and_isolation`
-- `test_guardrails_in_code`
-- `test_confirmation_id_and_high_value_guardrail`
-- `test_mcp_streamable_http_endpoint`
-- `test_token_revocation_and_security_headers`
-- `test_profile_change_purges_unsafe_cart_and_confirmations`
-- `test_concurrent_order_placement_and_cart_tampering`
-- `test_group_order_flow`
-- `test_prompt_injection_sanitized`
+**14/14 tests pass** in `tests/test_twiggy.py` (including real `mcp.ClientSession` over `streamable_http_client`, cross-user IDOR isolation, SHA-256 confirmation hash binding, expiry/replay/tampering, concurrent `place_order`, budget + delivery fee guardrail, and group ordering).
 
-### Run End-to-End Evals (M6)
+### Multi-Viewport Responsive Browser Tests
 ```bash
-python evals/run_evals.py --limit 40
+python tests/test_responsive.py
+```
+**12/12 viewports pass** (`320×568` to `1920×1080` + mobile/tablet landscape) with `0` horizontal overflow and `0` JS errors (see `RESPONSIVE_TEST_REPORT.md`).
+
+### End-to-End LLM Evaluations (`evals/run_evals.py`)
+```bash
+python evals/run_evals.py --limit 40 --adv-limit 15
 ```
 
-Results on all **40 sample intents** + multi-turn scenario (`gemini-3.5-flash-lite`), saved to `evals/report.json`:
-| Metric | Result |
-|---|---|
-| Intents Evaluated | 40 |
-| Task Success Rate | **100.0%** (40 / 40) |
-| Constraint Violations | **0** |
-| Diet / Allergen / Budget / ETA / Injection Compliance | **100.0%** |
-| Multi-Turn Edit + Confirm Flow | **PASS** (`multi_turn_edit_ok: true`, `multi_turn_confirm_place_ok: true`) |
-| Avg Tool Calls / Turn | 2.42 |
-| Avg Latency | 20,845.3 ms |
-| Total Tokens (In / Out) | 436,241 / 5,357 |
-| Estimated Cost | \$0.04577 |
+Measured Run 1 results (`gemini-3.5-flash-lite`, `evals/report.json`):
+- **Standard Intents (40/40):** **100.0%** task success, **0** constraint violations, **0.0%** MCP tool failure rate, **9,516.3 ms** p50 / **36,348.0 ms** p95 latency, **\$0.05214** est. cost.
+- **Multi-Turn Edit & Confirm:** **PASS** (`multi_turn_edit_ok: true`, `multi_turn_confirm_place_ok: true`).
+- **Adversarial Intents (14/15 — 93.3%):** `adv_04` initially failed when the LLM called `preview_order` and `place_order` in the same turn; fixed in code (`previewed_this_turn` guard in `app/agent.py`).
 
-## Deployment
+---
 
-Includes `Dockerfile` and `render.yaml` for one-click deployment on Render, Railway, or Fly.io.
+## Honest Limitations & Tradeoffs
+
+- **Local Persistence vs. Cloud Deployment:** `Dockerfile`, `docker-compose.yml`, and `render.yaml` are configured and ready, but the service has been verified locally (`127.0.0.1:8000`) and not yet pushed to a live Render/Railway URL.
+- **SQLite Concurrency:** Uses SQLite WAL + `BEGIN IMMEDIATE` for atomic single-node transactions; multi-replica production would migrate `db_session` to PostgreSQL.
+- **Voice Input:** Relies on the browser Web Speech API (`SpeechRecognition`), which gracefully disables the mic button in unsupported browsers.
