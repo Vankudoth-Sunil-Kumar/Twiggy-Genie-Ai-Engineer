@@ -629,8 +629,13 @@ async def test_commerce_filters_eta_and_simulator(client: httpx.AsyncClient) -> 
         assert order["status"] == "PLACED"
 
         await asyncio.sleep(0.15)
-        with db_session() as conn:
-            advanced = commerce.advance_order_statuses(conn)
+        old_step = commerce.SIMULATOR_STEP_SECONDS
+        commerce.SIMULATOR_STEP_SECONDS = 0.05
+        try:
+            with db_session() as conn:
+                advanced = commerce.advance_order_statuses(conn)
+        finally:
+            commerce.SIMULATOR_STEP_SECONDS = old_step
         assert advanced >= 1
         updated = (await client.get(f"/api/orders/{order['order_id']}", headers=headers)).json()
         assert updated["status"] == "ACCEPTED"
