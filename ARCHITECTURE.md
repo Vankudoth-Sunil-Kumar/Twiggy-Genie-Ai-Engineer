@@ -1,30 +1,34 @@
 # Twiggy Genie — Architecture
 
-## Overview
+## System Diagram
 
-Twiggy Genie is composed of three integrated layers running in a single FastAPI/ASGI service (`app/main.py`):
+```mermaid
+flowchart LR
+    U[User / Browser UI] -->|SSE + REST| API[FastAPI App<br/>app/main.py]
+    EXT[External MCP Client<br/>Claude / Cursor / Inspector] -->|Streamable HTTP + Bearer| MCP[MCP Server /mcp<br/>app/mcp_server.py]
+    API -->|/api/chat/stream| AGENT[Genie AI Agent<br/>app/agent.py]
+    AGENT -->|MCPServer.call_tool| MCP
+    MCP -->|Per-user ContextVar| COM[Commerce & Guardrails<br/>app/commerce.py]
+    API --> COM
+    COM -->|BEGIN IMMEDIATE + WAL| DB[(SQLite DB<br/>app/db.py)]
+```
 
-1. **Twiggy Commerce API & SQLite Store (`app/db.py`, `app/auth.py`, `app/commerce.py`)**
-   - Seeded idempotently from `data/twiggy_genie_v1/` (120 restaurants across 6 cities, 3,000 dishes, preserving `R001`–`R120` and `D0001`–`D3000`).
-   - Per-user isolation: every cart, confirmation token, order, and chat session is scoped to `user_id`.
-   - ETA calculation: `prep_minutes + max(5, round(haversine_km(user, restaurant) * 3.0))`.
-   - Background order-status simulator: advances active orders through `PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`.
+## Guardrail Layers (Defense-in-Depth)
 
-2. **Twiggy MCP Server (`app/mcp_server.py`)**
-   - Built with the official MCP Python SDK (`mcp.server.mcpserver.MCPServer`, Streamable HTTP transport) exposed at `/mcp`.
-   - Wrapped with `BearerAuthMCPMiddleware`, which validates `Authorization: Bearer <token>` on every HTTP request and binds the resolved user profile to a `contextvars.ContextVar` for tool execution.
-   - Exposes 8 typed tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+1. **Prompt Layer (`app/agent.py`)**: Marks restaurant descriptions as untrusted data, instructs Genie to ask one clarifying question when ambiguous, and requires `preview_order` before `place_order`.
+2. **Tool / MCP Layer (`app/mcp_server.py`)**: Enforces Bearer token authentication via `BearerAuthMCPMiddleware`, validates typed Pydantic input & output schemas on all 8 tools, and passes every call through `MCPServer.call_tool`.
+3. **Database / Commerce Layer (`app/commerce.py`, `app/auth.py`)**:
+   - **Diet & Allergens**: Checked in `add_to_cart`, `preview_order`, and `place_order` (plus automatic cart/confirmation purge on `update_user_profile`).
+   - **Budget**: `total_amount = subtotal + delivery_fee` checked against `max_budget` in `add_to_cart` and `default_budget` in `place_order` (`budget_override_confirmed=true` required to exceed).
+   - **Confirmation Flow**: `preview_order` issues a 10-minute, single-use `confirmation_id` bound to a SHA-256 `cart_hash` of `(user_id, restaurant_id, items, subtotal, delivery_fee, total_amount)`. `place_order` atomically claims it (`UPDATE order_confirmations SET used = 1 WHERE ... AND used = 0`) inside `BEGIN IMMEDIATE`. Orders `> ₹2,000` require `high_value_confirmed=true`.
+   - **Prompt Injection**: `sanitize_description()` strips control characters and merchant-embedded instructions before data reaches the LLM or MCP clients.
 
-3. **Genie AI Agent & Web App (`app/agent.py`, `static/`)**
-   - Uses Google Gemini (`gemini-3.5-flash-lite`) with function calling over the exact same 8 MCP-aligned tools.
-   - Streams SSE events (`tool_call`, `tool_result`, `cart`, `token`, `done`) to the web UI (`POST /api/chat/stream`), alongside a live order-status SSE stream (`GET /api/orders/stream`).
-   - Includes past-order preference memory, Hinglish support, time-of-day hints, and Web Speech API voice input/output.
+## Data Model
 
-## Security & Guardrails (Defense-in-Depth)
-
-- **Hashed, Expiring & Revocable Tokens (`app/auth.py`, `app/db.py`)**: Bearer tokens are stored as SHA-256 hashes (`token_hash`) with `expires_at` and `revoked` flags (`/api/auth/logout`). `/api/eval/token` is IP rate-limited without breaking automated testing.
-- **Diet & Allergen Enforcement (`app/commerce.py`)**: Enforced in `add_to_cart`, `preview_order`, and `place_order`—not just in the system prompt. Updating a user's dietary/allergen profile (`update_user_profile`) automatically purges incompatible cart items and invalidates pending confirmation IDs.
-- **Atomic Confirmation ID Flow (`preview_order` -> `place_order`)**: `place_order` uses `BEGIN IMMEDIATE` transactions and an atomic conditional `UPDATE order_confirmations SET used = 1 WHERE ... AND used = 0` claim to prevent duplicate orders under concurrent requests, expired IDs, or cart tampering after preview.
-- **High-Value Re-Confirmation (> ₹2,000)**: `preview_order` flags carts over ₹2,000 (`requires_high_value_confirmation: true`), and `place_order` rejects execution unless `high_value_confirmed=True` is explicitly provided.
-- **Prompt Injection Defense**: Restaurant descriptions are sanitized via `commerce.sanitize_description` (stripping control chars and injection payloads) before reaching the model or MCP clients, and the system prompt marks merchant text as untrusted data.
-- **XSS & HTTP Hardening (`app/main.py`, `static/app.js`)**: All dynamic UI strings are HTML-escaped via `escapeHtml()`, CORS is restricted via `ALLOWED_ORIGINS`, and `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy` headers are set.
+- `users`: profile (`city`, `address`, `lat`, `lng`, `diet`, `allergens_json`, `default_budget`).
+- `tokens`: SHA-256 `token_hash`, `user_id`, `expires_at`, `revoked`.
+- `restaurants` (120) & `dishes` (3,000): seeded idempotently from `data/twiggy_genie_v1/`.
+- `cart_items`: per-user single-restaurant cart.
+- `order_confirmations`: `id`, `user_id`, `cart_snapshot_json`, `cart_hash`, `total_amount`, `requires_high_value_ack`, `expires_at`, `used`.
+- `orders`: `id`, `user_id`, `items_json`, `subtotal`, `delivery_fee`, `total_amount`, `status` (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`).
+- `user_preferences`, `group_orders`, `group_order_items`, `chat_messages`, `schema_migrations`.
