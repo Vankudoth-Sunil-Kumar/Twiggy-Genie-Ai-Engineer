@@ -69,6 +69,7 @@ class SetCartQuantityRequest(BaseModel):
 class PlaceOrderRequest(BaseModel):
     confirmation_id: str
     high_value_confirmed: bool = False
+    budget_override_confirmed: bool = False
 
 
 class ChatRequest(BaseModel):
@@ -438,6 +439,7 @@ def api_place_order(
                 user,
                 confirmation_id=req.confirmation_id,
                 high_value_confirmed=req.high_value_confirmed,
+                budget_override_confirmed=req.budget_override_confirmed,
             )
     except commerce.GuardrailError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
