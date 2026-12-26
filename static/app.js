@@ -18,6 +18,16 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function showToast(message, type = "info") {
+  const container = $("toast-container");
+  if (!container) return;
+  const el = document.createElement("div");
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 3800);
+}
+
 function authHeaders() {
   return {
     "Content-Type": "application/json",
@@ -98,6 +108,11 @@ $("btn-logout").addEventListener("click", async () => {
   renderAuthUI();
   renderCart({ items: [] });
   renderOrders([]);
+  renderFullOrders([]);
+  if ($("explore-grid")) {
+    $("explore-grid").innerHTML = `<div class="luxury-card empty-card"><p class="muted">Sign in to explore the Dining Collection with personalized ETAs and safety badges.</p></div>`;
+  }
+  showToast("Signed out cleanly.", "info");
 });
 
 function updateMcpPanel() {
@@ -241,9 +256,9 @@ $("profile-form").addEventListener("submit", async (e) => {
     renderAuthUI();
     await savePreferences();
     await refreshCart();
-    alert("Profile, guardrails & preferences saved!");
+    showToast("Guest profile, guardrails & preferences saved.", "success");
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, "error");
   }
 });
 
@@ -327,8 +342,14 @@ function restaurantImageFor(r) {
 function dishImageFor(name, vegType) {
   const n = (name || "").toLowerCase();
   const isVeg = vegType === "veg";
+  if (vegType === "egg" || n.includes("egg") || n.includes("omelette")) {
+    return "/static/images/dish_egg.jpg";
+  }
   if (n.includes("biryani") || n.includes("pulao")) {
     return isVeg ? "/static/images/dish_veg_biryani.jpg" : "/static/images/dish_nonveg_biryani.jpg";
+  }
+  if (n.includes("thali") || n.includes("meal") || n.includes("platter")) {
+    return "/static/images/dish_thali.jpg";
   }
   if (n.includes("dosa") || n.includes("idli") || n.includes("vada") || n.includes("uttapam")) {
     return "/static/images/dish_masala_dosa.jpg";
@@ -348,8 +369,11 @@ function dishImageFor(name, vegType) {
   if (n.includes("chaat") || n.includes("samosa") || n.includes("pav") || n.includes("tikki")) {
     return "/static/images/dish_street_food.jpg";
   }
-  if (isVeg) return "/static/images/dish_paneer_tikka.jpg";
-  return "/static/images/dish_nonveg_biryani.jpg";
+  if (n.includes("tikka") || n.includes("tandoor") || n.includes("kebab")) {
+    return isVeg ? "/static/images/dish_paneer_tikka.jpg" : "/static/images/dish_north_nonveg.jpg";
+  }
+  if (isVeg) return "/static/images/dish_north_veg.jpg";
+  return "/static/images/dish_north_nonveg.jpg";
 }
 
 async function loadRestaurants() {
@@ -376,16 +400,26 @@ async function loadRestaurants() {
   }
 }
 
+let latestRestaurants = [];
+
 function renderRestaurants(list) {
+  latestRestaurants = list || [];
+  const sortMode = $("exp-sort")?.value || "rating";
+  const sorted = [...latestRestaurants].sort((a, b) => {
+    if (sortMode === "eta") return a.estimated_eta_minutes - b.estimated_eta_minutes;
+    if (sortMode === "price") return a.price_band - b.price_band;
+    return b.rating - a.rating;
+  });
+
   const grid = $("explore-grid");
-  if (!list.length) {
+  if (!sorted.length) {
     grid.innerHTML = `<div class="luxury-card empty-card"><p class="muted">No matching kitchens found for your filters.</p></div>`;
     return;
   }
-  grid.innerHTML = list.map((r) => `
+  grid.innerHTML = sorted.map((r) => `
     <article class="rest-card luxury-card">
       <div class="rest-img-wrap">
-        <img src="${restaurantImageFor(r)}" alt="${escapeHtml(r.name)} dining room" class="rest-img" loading="lazy" />
+        <img src="${restaurantImageFor(r)}" alt="${escapeHtml(r.name)} dining room" class="rest-img" loading="lazy" onerror="this.onerror=null;this.src='/static/images/hero_dining.jpg'" />
         <span class="rest-status-tag">${r.is_open ? "Open Now" : "Closed"}</span>
       </div>
       <div class="rest-body">
@@ -417,6 +451,19 @@ $("explore-filter-form").addEventListener("submit", (e) => {
   loadRestaurants();
 });
 
+if ($("exp-sort")) {
+  $("exp-sort").addEventListener("change", () => renderRestaurants(latestRestaurants));
+}
+
+document.querySelectorAll(".cuisine-pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    document.querySelectorAll(".cuisine-pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    if ($("exp-cuisine")) $("exp-cuisine").value = pill.dataset.cuisine || "";
+    loadRestaurants();
+  });
+});
+
 let currentMenuDishes = {};
 
 window.openRestaurantMenu = async (restaurantId) => {
@@ -440,7 +487,7 @@ window.openRestaurantMenu = async (restaurantId) => {
       const allergText = d.allergens?.length ? `Allergens: ${d.allergens.join(", ")}` : "No declared allergens";
       return `
         <article class="dish-card ${safe ? "" : "unsafe"}">
-          <img src="${imgUrl}" alt="${escapeHtml(d.name)}" class="dish-img" loading="lazy" onclick="openDishDetail('${escapeHtml(d.id)}')" />
+          <img src="${imgUrl}" alt="${escapeHtml(d.name)}" class="dish-img" loading="lazy" onerror="this.onerror=null;this.src='/static/images/dish_north_veg.jpg'" onclick="openDishDetail('${escapeHtml(d.id)}')" />
           <div class="dish-body">
             <div>
               <div style="display:flex;justify-content:space-between;gap:8px;">
@@ -534,7 +581,7 @@ function renderCart(cart) {
     html += `
       <div class="cart-item">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-          <img src="${thumb}" alt="${escapeHtml(item.name)}" class="cart-thumb" />
+          <img src="${thumb}" alt="${escapeHtml(item.name)}" class="cart-thumb" onerror="this.onerror=null;this.src='/static/images/dish_north_veg.jpg'" />
           <div style="min-width:0;">
             <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${escapeHtml(item.name)}</strong></div>
             <div class="muted">₹${Number(item.unit_price)} &times; ${Number(item.quantity)} = ₹${Number(item.line_total)}</div>
@@ -629,8 +676,11 @@ window.checkoutFromCart = async () => {
 if ($("btn-confirm-place-order")) {
   $("btn-confirm-place-order").addEventListener("click", async () => {
     if (!pendingPreviewData) return;
+    const btn = $("btn-confirm-place-order");
+    btn.disabled = true;
+    btn.textContent = "Placing Order...";
     try {
-      await api("/api/orders/place", {
+      const order = await api("/api/orders/place", {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({
@@ -642,8 +692,12 @@ if ($("btn-confirm-place-order")) {
       pendingPreviewData = null;
       closeModal("confirm-modal");
       await refreshCart();
+      showToast(`Order ${order.order_id} placed!`, "success");
     } catch (err) {
-      alert(err.message);
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Confirm & Place Order";
     }
   });
 }
