@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Twiggy Genie — AI-powered fine-dining food ordering concierge over Streamable HTTP MCP with code-enforced dietary, allergen, and budget guardrails." />
+  <meta name="theme-color" content="#0a0908" />
+  <meta property="og:title" content="Twiggy Genie — Private Dining Concierge" />
+  <meta property="og:description" content="Discover exceptional food across 120 restaurants and 3,000 dishes. Ordered safely through MCP." />
   <title>Twiggy Genie — Private Dining Concierge</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -163,9 +167,25 @@
             <input type="number" id="exp-max-price" placeholder="Max ₹" min="50" class="filter-num" />
             <input type="number" id="exp-min-rating" placeholder="Min ★" min="1" max="5" step="0.1" class="filter-num" />
             <input type="number" id="exp-max-eta" placeholder="Max ETA (m)" min="10" class="filter-num" />
+            <select id="exp-sort" aria-label="Sort Restaurants">
+              <option value="rating">Sort: Top Rated</option>
+              <option value="eta">Sort: Fastest ETA</option>
+              <option value="price">Sort: Price Low-High</option>
+            </select>
             <label class="inline-check"><input type="checkbox" id="exp-veg" /> Vegetarian</label>
             <button type="submit" class="btn btn-gold">Filter</button>
           </form>
+          <div class="cuisine-pills" role="group" aria-label="Quick Cuisine Filters">
+            <button type="button" class="cuisine-pill active" data-cuisine="">All</button>
+            <button type="button" class="cuisine-pill" data-cuisine="North Indian">North Indian</button>
+            <button type="button" class="cuisine-pill" data-cuisine="South Indian">South Indian</button>
+            <button type="button" class="cuisine-pill" data-cuisine="Biryani">Biryani</button>
+            <button type="button" class="cuisine-pill" data-cuisine="Chinese">Chinese</button>
+            <button type="button" class="cuisine-pill" data-cuisine="Street Food">Street Food</button>
+            <button type="button" class="cuisine-pill" data-cuisine="Healthy">Healthy</button>
+            <button type="button" class="cuisine-pill" data-cuisine="Desserts">Desserts</button>
+            <button type="button" class="cuisine-pill" data-cuisine="Seafood">Seafood</button>
+          </div>
         </div>
 
         <div id="explore-grid" class="explore-grid">
@@ -455,6 +475,8 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=8"></script>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>
