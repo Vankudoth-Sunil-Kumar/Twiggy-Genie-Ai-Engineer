@@ -403,7 +403,7 @@ async def test_concurrent_order_placement_and_cart_tampering(client: httpx.Async
 
     async with client:
         token = (
-            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})
+            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1500})
         ).json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
 
@@ -439,7 +439,7 @@ async def test_concurrent_order_placement_and_cart_tampering(client: httpx.Async
 async def test_group_order_flow(client: httpx.AsyncClient) -> None:
     async with client:
         token = (
-            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru"})
+            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1500})
         ).json()["token"]
         headers = {"Authorization": f"Bearer {token}"}
 
@@ -502,3 +502,135 @@ async def test_cross_user_idor_and_order_transitions(client: httpx.AsyncClient) 
             commerce.validate_order_transition("PLACED", "DELIVERED")
         with pytest.raises(commerce.CommerceError):
             commerce.validate_order_transition("OUT_FOR_DELIVERY", "CANCELLED")
+
+
+@pytest.mark.anyio
+async def test_budget_guardrail_including_delivery_fee(client: httpx.AsyncClient) -> None:
+    """Budget guardrail must include delivery_fee and block exceeding default_budget unless confirmed."""
+    async with client:
+        # Find a veg dish priced between 250 and 295 (so subtotal <= 300, but subtotal + delivery_fee > 300)
+        with db_session() as conn:
+            dish = conn.execute(
+                """
+                SELECT d.id, d.price FROM dishes d
+                JOIN restaurants r ON r.id = d.restaurant_id
+                WHERE r.city = 'Bengaluru' AND r.is_open = 1 AND d.veg_type = 'veg'
+                  AND d.price BETWEEN 270 AND 295
+                LIMIT 1
+                """
+            ).fetchone()
+
+        token = (
+            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 300})
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Adding with max_budget=300 must be blocked when subtotal + delivery_fee > 300
+        blocked_add = await client.post(
+            "/api/cart/items",
+            headers=headers,
+            json={"dish_id": dish["id"], "quantity": 1},
+        )
+        assert blocked_add.status_code == 200
+        cart = blocked_add.json()
+        assert cart["delivery_fee"] > 0
+        assert cart["total_amount"] > 300
+
+        # Preview flags budget exceedance
+        prev = await client.post("/api/orders/preview", headers=headers)
+        assert prev.status_code == 200
+        prev_data = prev.json()
+        assert prev_data.get("exceeds_default_budget") is True
+        conf_id = prev_data["confirmation_id"]
+
+        # place_order without budget_override_confirmed must fail (422)
+        fail_place = await client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id})
+        assert fail_place.status_code == 422
+        assert "budget" in fail_place.json()["detail"].lower()
+
+        # place_order with budget_override_confirmed=True succeeds
+        ok_place = await client.post(
+            "/api/orders/place",
+            headers=headers,
+            json={"confirmation_id": conf_id, "budget_override_confirmed": True},
+        )
+        assert ok_place.status_code == 200
+        assert ok_place.json()["total_amount"] == cart["total_amount"]
+
+
+@pytest.mark.anyio
+async def test_confirmation_expiry_and_token_expiry(client: httpx.AsyncClient) -> None:
+    """Expired confirmation_id and expired bearer tokens must be rejected."""
+    import time
+    from app import auth
+
+    async with client:
+        token = (
+            await client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000})
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with db_session() as conn:
+            veg_dish = conn.execute(
+                "SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.is_open = 1 AND d.veg_type = 'veg' AND d.price <= 400 LIMIT 1"
+            ).fetchone()["id"]
+
+        await client.post("/api/cart/items", headers=headers, json={"dish_id": veg_dish, "quantity": 1})
+        conf_id = (await client.post("/api/orders/preview", headers=headers)).json()["confirmation_id"]
+
+        # Force confirmation expiration in DB
+        with db_session() as conn:
+            conn.execute("UPDATE order_confirmations SET expires_at = ? WHERE id = ?", (time.time() - 5, conf_id))
+
+        exp_resp = await client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id})
+        assert exp_resp.status_code == 422
+        assert "expired" in exp_resp.json()["detail"].lower()
+
+        # Force token expiration in DB
+        with db_session() as conn:
+            conn.execute("UPDATE tokens SET expires_at = ? WHERE token_hash = ?", (time.time() - 5, auth.hash_token(token)))
+
+        unauth = await client.get("/api/profile", headers=headers)
+        assert unauth.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_commerce_filters_eta_and_simulator(client: httpx.AsyncClient) -> None:
+    """Verify search filters, ETA formula, and background order simulator progression."""
+    import asyncio
+
+    async with client:
+        token = (
+            await client.post("/api/eval/token", json={"diet": "jain", "allergens": [], "city": "Mumbai", "budget": 1000})
+        ).json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        res = await client.get(
+            "/api/restaurants?city=Mumbai&veg_only=true&max_price=400&min_rating=4.0&max_eta_minutes=45",
+            headers=headers,
+        )
+        assert res.status_code == 200
+        restaurants = res.json()["restaurants"]
+        assert len(restaurants) > 0
+        for r in restaurants:
+            assert r["city"] == "Mumbai"
+            assert r["rating"] >= 4.0
+            assert r["is_open"] is True
+            for d in r["sample_dishes"]:
+                assert d["jain_friendly"] is True
+                assert d["price"] <= 400
+                assert d["eta_minutes"] <= 45
+
+        # Place an order and verify simulator advances PLACED -> ACCEPTED -> ...
+        dish_id = restaurants[0]["sample_dishes"][0]["id"]
+        await client.post("/api/cart/items", headers=headers, json={"dish_id": dish_id, "quantity": 1})
+        conf_id = (await client.post("/api/orders/preview", headers=headers)).json()["confirmation_id"]
+        order = (await client.post("/api/orders/place", headers=headers, json={"confirmation_id": conf_id})).json()
+        assert order["status"] == "PLACED"
+
+        await asyncio.sleep(0.15)
+        with db_session() as conn:
+            advanced = commerce.advance_order_statuses(conn)
+        assert advanced >= 1
+        updated = (await client.get(f"/api/orders/{order['order_id']}", headers=headers)).json()
+        assert updated["status"] == "ACCEPTED"
