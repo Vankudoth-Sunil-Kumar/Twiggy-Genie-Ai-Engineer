@@ -224,8 +224,9 @@ def add_to_cart(
     dish_id: str = Field(description="Dish ID, e.g. 'D0001'."),
     quantity: int = Field(default=1, ge=0, description="Quantity to add (0 removes the item from cart)."),
     replace_cart: bool = Field(default=False, description="If true, clears existing items from another restaurant first."),
+    max_budget: int | None = Field(default=None, ge=1, description="Optional per-request maximum total budget in INR (including delivery fee)."),
 ) -> CartOutput:
-    """Add a dish (e.g. dish_id='D0001') to the user's cart. Enforces open-restaurant, diet, and allergen guardrails."""
+    """Add a dish (e.g. dish_id='D0001') to the user's cart. Enforces open-restaurant, diet, allergen, and budget guardrails."""
     user = _require_user()
     with db_session() as conn:
         try:
@@ -235,6 +236,7 @@ def add_to_cart(
                 dish_id=dish_id,
                 quantity=quantity,
                 replace_cart=replace_cart,
+                max_budget=max_budget,
             )
             return CartOutput(**data)
         except commerce.CommerceError as exc:
@@ -265,6 +267,7 @@ def preview_order() -> PreviewOrderOutput:
 def place_order(
     confirmation_id: str = Field(description="Valid, unexpired confirmation_id returned by preview_order."),
     high_value_confirmed: bool = Field(default=False, description="Must be true if order total exceeds ₹2,000."),
+    budget_override_confirmed: bool = Field(default=False, description="Must be true if order total exceeds user's default_budget."),
 ) -> OrderOutput:
     """Place an order atomically using a valid, unexpired confirmation_id from preview_order."""
     user = _require_user()
@@ -275,6 +278,7 @@ def place_order(
                 user,
                 confirmation_id=confirmation_id,
                 high_value_confirmed=high_value_confirmed,
+                budget_override_confirmed=budget_override_confirmed,
             )
             return OrderOutput(**data)
         except commerce.CommerceError as exc:
