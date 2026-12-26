@@ -3,19 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Twiggy Genie — 3D AI Food Ordering over MCP</title>
+  <title>Twiggy Genie — Your Food. Your AI. Your Rules.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
 </head>
 <body>
-  <!-- Interactive 3D Particle & Aurora Canvas -->
+  <!-- Subtle Ambient 3D Canvas & Aurora -->
   <canvas id="bg-3d-canvas" aria-hidden="true"></canvas>
   <div class="bg-aurora" aria-hidden="true">
     <div class="aurora-blob blob-1"></div>
     <div class="aurora-blob blob-2"></div>
-    <div class="aurora-blob blob-3"></div>
   </div>
 
   <div class="app-shell">
@@ -27,7 +26,7 @@
         </div>
         <div class="brand-text">
           <h1>Twiggy Genie</h1>
-          <span class="subtitle">AI Commerce &bull; Streamable HTTP MCP</span>
+          <span class="subtitle">AI Food Commerce &bull; Streamable HTTP MCP</span>
         </div>
       </div>
 
@@ -50,14 +49,17 @@
       </div>
     </header>
 
-    <!-- PAGE 1: GENIE CHAT + LIVE CART & TRACKER -->
+    <!-- PAGE 1: HERO + GENIE CHAT + LIVE CART & TRACKER -->
     <main id="page-chat" class="page-view active">
       <div class="chat-workspace">
         <section class="chat-panel card glass-panel">
           <div class="panel-header">
             <div class="panel-title-group">
-              <h2>Genie AI Assistant</h2>
-              <p class="muted">Streaming tool-calls, preference memory &amp; code-enforced safety guardrails</p>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2>Genie AI Assistant</h2>
+                <span class="mcp-pill">MCP Connected &bull; 8 Tools</span>
+              </div>
+              <p class="muted">Streaming tool execution, preference memory &amp; code-enforced safety guardrails</p>
             </div>
             <div class="chat-controls">
               <label class="voice-toggle" title="Read Genie replies aloud">
@@ -69,19 +71,35 @@
           </div>
 
           <div id="chat-messages" class="chat-messages">
-            <div class="empty-state">
+            <!-- Hero Welcome Experience -->
+            <div class="empty-state hero-welcome">
               <div class="holo-stage" aria-hidden="true">
                 <div class="holo-ring ring-outer"></div>
                 <div class="holo-ring ring-inner"></div>
                 <div class="holo-core">🍲</div>
               </div>
-              <h3 class="gradient-text">Order Food Safely with Genie</h3>
-              <p>Sign in or start a quick demo session to order across 120 restaurants and 3,000 dishes in 6 Indian cities.</p>
+              <span class="hero-kicker">Streamable HTTP MCP &bull; 6 Cities &bull; 3,000 Dishes</span>
+              <h3 class="gradient-text hero-headline">Your Food. Your AI. Your Rules.</h3>
+              <p class="hero-subtext">
+                Meet Genie — the intelligent food-ordering assistant that understands your cravings,
+                respects your preferences, and orders safely through MCP.
+              </p>
+              <div class="hero-cta-row">
+                <button type="button" id="btn-hero-start" class="btn btn-primary btn-glow">Start Ordering</button>
+                <button type="button" id="btn-hero-explore" class="btn btn-ghost">Explore Restaurants</button>
+              </div>
+              <div class="hero-steps">
+                <span>1. Ask naturally</span>
+                <span>&rarr;</span>
+                <span>2. Backend verifies diet &amp; allergens</span>
+                <span>&rarr;</span>
+                <span>3. Preview &amp; confirm</span>
+              </div>
               <div class="suggestion-chips">
-                <button class="chip" data-prompt="Order something spicy under ₹300 that arrives in 30 minutes">🌶️ Spicy under ₹300 (&lt;30m)</button>
+                <button class="chip" data-prompt="I want something spicy under ₹300, vegetarian, without peanuts">🌶️ Spicy Veg &lt; ₹300 (No Peanuts)</button>
                 <button class="chip" data-prompt="Get me a light lunch">🥗 Light lunch</button>
                 <button class="chip" data-prompt="Kuch meetha aur sasta mangwao under 200">🍮 Hinglish: Meetha &lt; ₹200</button>
-                <button class="chip" data-prompt="Order 10 paneer biryanis for the office">🛡️ High-value test (&gt;₹2,000)</button>
+                <button class="chip" data-prompt="Order 10 paneer biryanis for the office">🛡️ High-value check (&gt;₹2,000)</button>
               </div>
             </div>
           </div>
@@ -91,7 +109,7 @@
             <input
               type="text"
               id="chat-input"
-              placeholder="Ask Genie: 'Order something spicy under ₹300, no peanuts...'"
+              placeholder="Ask Genie: 'I want something spicy under ₹300, vegetarian, without peanuts...'"
               autocomplete="off"
             />
             <button type="submit" id="btn-send" class="btn btn-primary btn-glow">Send</button>
@@ -105,7 +123,7 @@
               <button id="btn-clear-cart" class="btn btn-sm btn-ghost hidden">Clear</button>
             </div>
             <div id="cart-body" class="card-scroll-body">
-              <p class="muted">Your cart is empty.</p>
+              <p class="muted">Your cart is empty. Ask Genie or browse Restaurants to add dishes.</p>
             </div>
           </section>
 
@@ -129,7 +147,7 @@
           <div class="hero-row">
             <div>
               <h2 class="gradient-text">Explore 120 Restaurants &amp; 3,000 Dishes</h2>
-              <p class="muted">Personalized ETAs, dietary compatibility, and allergen safety badges in real time.</p>
+              <p class="muted">Real-time ETAs, dietary compatibility, open/closed status, and allergen safety badges.</p>
             </div>
           </div>
           <form id="explore-filter-form" class="filter-bar">
@@ -146,6 +164,7 @@
             </select>
             <input type="text" id="exp-query" placeholder="Search dish or restaurant..." class="filter-grow" />
             <input type="number" id="exp-max-price" placeholder="Max ₹" min="50" class="filter-num" />
+            <input type="number" id="exp-min-rating" placeholder="Min ★" min="1" max="5" step="0.1" class="filter-num" />
             <input type="number" id="exp-max-eta" placeholder="Max ETA (m)" min="10" class="filter-num" />
             <label class="inline-check"><input type="checkbox" id="exp-veg" /> Veg only</label>
             <button type="submit" class="btn btn-primary btn-glow">Search</button>
@@ -158,14 +177,14 @@
       </div>
 
       <!-- Menu Modal -->
-      <div id="menu-drawer" class="modal hidden">
+      <div id="menu-drawer" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="menu-rest-name">
         <div class="modal-content modal-wide glass-panel">
           <div class="modal-header">
             <div>
               <h2 id="menu-rest-name">Restaurant Menu</h2>
               <p id="menu-rest-meta" class="muted"></p>
             </div>
-            <button class="btn-close" data-close="menu-drawer">&times;</button>
+            <button class="btn-close" data-close="menu-drawer" aria-label="Close Menu">&times;</button>
           </div>
           <div id="menu-dishes-list" class="menu-dishes-grid"></div>
         </div>
@@ -178,7 +197,7 @@
         <div class="page-hero glass-panel hero-between">
           <div>
             <h2 class="gradient-text">My Orders &amp; Live Tracking</h2>
-            <p class="muted">Live order simulator: PLACED &rarr; ACCEPTED &rarr; PREPARING &rarr; OUT_FOR_DELIVERY &rarr; DELIVERED</p>
+            <p class="muted">Real-time SSE lifecycle: PLACED &rarr; ACCEPTED &rarr; PREPARING &rarr; OUT_FOR_DELIVERY &rarr; DELIVERED</p>
           </div>
           <span class="live-dot">SSE LIVE</span>
         </div>
@@ -193,23 +212,26 @@
       <div class="page-scroll">
         <div class="page-hero glass-panel">
           <h2 class="gradient-text">Group Ordering via Shared Link</h2>
-          <p class="muted">Host a group order, share the Group ID with friends, and import everything into your cart with your safety guardrails enforced.</p>
+          <p class="muted">Host a group order, copy the shareable invitation link for friends, and import items into your cart with your safety guardrails enforced.</p>
           <div class="group-actions-row">
             <button id="btn-create-group" class="btn btn-primary btn-glow">Create New Group Order</button>
             <form id="group-join-form" class="inline-form">
-              <input type="text" id="grp-join-id" placeholder="Enter Group ID (grp_...)" required />
+              <input type="text" id="grp-join-id" placeholder="Or enter Group ID (grp_...)" required />
               <button type="submit" class="btn btn-ghost">Load Group</button>
             </form>
           </div>
         </div>
 
         <div id="group-active-box" class="glass-panel group-board hidden">
-          <div class="panel-header">
+          <div class="panel-header" style="flex-wrap:wrap;gap:10px;">
             <div>
               <h3>Active Group: <code id="group-id-display"></code></h3>
-              <p class="muted">Share this Group ID with friends so they can add dishes.</p>
+              <p class="muted">Invite Link: <code id="group-link-display"></code></p>
             </div>
-            <button id="btn-import-group" class="btn btn-primary btn-glow">Import Group Items to My Cart</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-copy-group-link" class="btn btn-ghost">Copy Invite Link</button>
+              <button id="btn-import-group" class="btn btn-primary btn-glow">Import Group Items to My Cart</button>
+            </div>
           </div>
           <div class="group-columns">
             <div id="group-items-list" class="group-items-list">No items yet.</div>
@@ -225,14 +247,30 @@
       </div>
     </section>
 
-    <!-- PAGE 5: MCP CONNECTION & PROFILE SETTINGS -->
+    <!-- PAGE 5: MCP INTEGRATION SHOWCASE & PROFILE -->
     <section id="page-mcp" class="page-view">
       <div class="page-scroll">
+        <div class="glass-panel panel-pad">
+          <h2 class="gradient-text">MCP Architecture Flow</h2>
+          <p class="muted">Dietary, allergen, budget, and confirmation rules are enforced in backend Python &amp; SQLite — never by AI prompts alone.</p>
+          <div class="arch-flow" aria-label="Architecture Flow">
+            <div class="arch-node">AI Assistant<br/><small>Claude / Cursor / Genie</small></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node">MCP Server<br/><small>/mcp (Streamable HTTP)</small></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node">Commerce API<br/><small>Guardrails &amp; Pricing</small></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node">Database<br/><small>SQLite WAL + SHA-256</small></div>
+            <span class="arch-arrow">&rarr;</span>
+            <div class="arch-node">Order Lifecycle<br/><small>SSE Live Tracker</small></div>
+          </div>
+        </div>
+
         <div class="grid-2-responsive">
           <div class="glass-panel panel-pad">
-            <h2 class="gradient-text">Dietary Profile &amp; Guardrails</h2>
-            <p class="muted">Changing your diet or allergens automatically purges unsafe cart items and invalidates pending confirmations.</p>
-            <form id="profile-form" class="auth-form" style="margin-top:16px;">
+            <h2 class="gradient-text">Profile, Safety &amp; Memory</h2>
+            <p class="muted">Changing diet, allergens, or lowering your budget purges unsafe cart items &amp; invalidates pending confirmations.</p>
+            <form id="profile-form" class="auth-form" style="margin-top:14px;">
               <label>Name <input type="text" id="prof-name" required placeholder="Sign in first" /></label>
               <div class="grid-2">
                 <label>City
@@ -252,34 +290,38 @@
               </div>
               <label>Delivery Address <input type="text" id="prof-address" required placeholder="Indiranagar, Bengaluru" /></label>
               <label>Allergens (comma-separated) <input type="text" id="prof-allergens" placeholder="peanut, dairy, shellfish" /></label>
-            <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" value="500" /></label>
-            <div class="pref-box">
-              <div class="pref-header">
-                <strong>Preference Memory</strong>
-                <label class="inline-check"><input type="checkbox" id="pref-mem-enabled" checked /> Enable</label>
+              <label>Default Budget (₹) <input type="number" id="prof-budget" min="50" value="500" /></label>
+              <div class="pref-box">
+                <div class="pref-header">
+                  <strong>Preference Memory</strong>
+                  <label class="inline-check"><input type="checkbox" id="pref-mem-enabled" checked /> Enable</label>
+                </div>
+                <div class="grid-2">
+                  <label>Favorite Cuisines <input type="text" id="pref-cuisines" placeholder="South Indian, Biryani" /></label>
+                  <label>Preferred Spice (1-5) <input type="number" id="pref-spice" min="1" max="5" placeholder="3" /></label>
+                </div>
+                <div id="pref-learned" class="muted" style="font-size:12px;"></div>
               </div>
-              <div class="grid-2">
-                <label>Favorite Cuisines <input type="text" id="pref-cuisines" placeholder="South Indian, Biryani" /></label>
-                <label>Preferred Spice (1-5) <input type="number" id="pref-spice" min="1" max="5" placeholder="3" /></label>
-              </div>
-              <div id="pref-learned" class="muted" style="font-size:12px;"></div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-glow full-width">Save Profile &amp; Preferences</button>
+              <button type="submit" class="btn btn-primary btn-glow full-width">Save Profile &amp; Preferences</button>
             </form>
           </div>
 
           <div class="glass-panel panel-pad">
-            <h2 class="gradient-text">Streamable HTTP MCP Server</h2>
-            <p class="muted">Connect Claude Desktop, Cursor, or MCP Inspector directly to Twiggy's 8 typed MCP tools.</p>
-            <div class="code-box" style="margin-top:16px;">
+            <h2 class="gradient-text">Streamable HTTP MCP Integration</h2>
+            <p class="muted">Connect any MCP-compatible assistant using Bearer authentication.</p>
+            <div class="code-box" style="margin-top:14px;">
               <div><strong>Endpoint:</strong> <code id="mcp-url"></code></div>
               <div><strong>Transport:</strong> <code>Streamable HTTP</code></div>
-              <div><strong>Header:</strong> <code>Authorization: Bearer <span id="mcp-token-display">(sign in first)</span></code></div>
+              <div><strong>Token Status:</strong> <span id="mcp-token-display" class="muted">(sign in to generate a token)</span></div>
             </div>
-            <button id="btn-copy-token" class="btn btn-primary btn-glow full-width" style="margin-top:14px;">Copy Bearer Token</button>
+            <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+              <button id="btn-copy-endpoint" class="btn btn-ghost" style="flex:1;">Copy Endpoint</button>
+              <button id="btn-copy-token" class="btn btn-primary btn-glow" style="flex:1;">Copy Bearer Token</button>
+            </div>
             <div class="code-box" style="margin-top:14px;">
-              <strong>8 Exposed MCP Tools:</strong>
-              <code>search_restaurants</code>, <code>get_menu</code>, <code>add_to_cart</code>, <code>view_cart</code>, <code>preview_order</code>, <code>place_order</code>, <code>track_order</code>, <code>cancel_order</code>
+              <strong>8 Typed MCP Tools:</strong>
+              <div><code>search_restaurants</code> &bull; <code>get_menu</code> &bull; <code>add_to_cart</code> &bull; <code>view_cart</code></div>
+              <div><code>preview_order</code> &bull; <code>place_order</code> &bull; <code>track_order</code> &bull; <code>cancel_order</code></div>
             </div>
           </div>
         </div>
@@ -302,6 +344,22 @@
     </nav>
   </div>
 
+  <!-- Order Confirmation Modal (Replaces native window.confirm) -->
+  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-content glass-panel">
+      <div class="modal-header">
+        <h2 id="confirm-title" class="gradient-text">Confirm Your Order</h2>
+        <button class="btn-close" data-close="confirm-modal" aria-label="Close Confirmation">&times;</button>
+      </div>
+      <div id="confirm-summary-body" class="code-box"></div>
+      <div id="confirm-warnings" class="hidden"></div>
+      <div style="display:flex;gap:10px;">
+        <button type="button" class="btn btn-ghost" style="flex:1;" data-close="confirm-modal">Cancel</button>
+        <button type="button" id="btn-confirm-place-order" class="btn btn-primary btn-glow" style="flex:1.4;">Confirm &amp; Place Order</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile Cart Sheet Modal -->
   <div id="mobile-cart-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mobile-cart-title">
     <div class="modal-content glass-panel">
@@ -314,11 +372,11 @@
   </div>
 
   <!-- Auth Modal -->
-  <div id="auth-modal" class="modal hidden">
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
     <div class="modal-content glass-panel">
       <div class="modal-header">
         <h2 id="auth-title" class="gradient-text">Sign In to Twiggy Genie</h2>
-        <button class="btn-close" data-close="auth-modal">&times;</button>
+        <button class="btn-close" data-close="auth-modal" aria-label="Close Sign In">&times;</button>
       </div>
       <div class="tabs">
         <button class="tab active" data-tab="login">Log In</button>
@@ -384,6 +442,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>
