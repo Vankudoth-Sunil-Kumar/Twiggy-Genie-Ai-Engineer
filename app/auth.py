@@ -259,10 +259,11 @@ def update_user_profile(
         (new_name, new_city, new_address, lat, lng, new_diet, new_allergens, new_budget, user_id),
     )
 
-    # Security: if diet or allergens changed, invalidate all pending confirmation IDs
-    # and remove any cart items that are no longer safe for the updated profile.
-    if new_diet != row["diet"] or new_allergens != row["allergens_json"]:
+    # Security: if diet, allergens, or budget lowered, invalidate pending confirmation IDs;
+    # if diet or allergens changed, also purge any cart items that are no longer safe.
+    if new_diet != row["diet"] or new_allergens != row["allergens_json"] or new_budget < row["default_budget"]:
         conn.execute("UPDATE order_confirmations SET used = 1 WHERE user_id = ? AND used = 0", (user_id,))
+    if new_diet != row["diet"] or new_allergens != row["allergens_json"]:
         cart_rows = conn.execute(
             """
             SELECT ci.id, d.veg_type, d.jain_friendly, d.allergens_json
