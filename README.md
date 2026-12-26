@@ -2,6 +2,10 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+- **Live Web App:** https://twiggy-genie-ai-engineer.onrender.com
+- **Live MCP Endpoint (Streamable HTTP):** `https://twiggy-genie-ai-engineer.onrender.com/mcp`
+- **GitHub Repository:** https://github.com/Vankudoth-Sunil-Kumar/Twiggy-Genie-Ai-Engineer
+
 Twiggy Genie is an agentic food-ordering platform built for **6 Indian cities, 120 restaurants, and 3,000 dishes**, exposing:
 1. **Twiggy Commerce API** (`FastAPI` + `SQLite`): restaurant search with 6 filters, Haversine distance-based ETA, distance-based `delivery_fee`, per-user carts, atomic order confirmation, and a background order-status simulator (`PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED`).
 2. **Twiggy MCP Server** (`mcp` 2.4.0 Python SDK, Streamable HTTP at `/mcp`): per-user Bearer token authentication (`Authorization: Bearer <token>`) and 8 typed MCP tools with Pydantic input & output schemas.
@@ -99,6 +103,6 @@ Measured Run 1 results (`gemini-3.5-flash-lite`, `evals/report.json`):
 
 ## Honest Limitations & Tradeoffs
 
-- **Local Persistence vs. Cloud Deployment:** `Dockerfile`, `docker-compose.yml`, and `render.yaml` are configured and ready, but the service has been verified locally (`127.0.0.1:8000`) and not yet pushed to a live Render/Railway URL.
+- **Render Free Tier Cold Starts:** The live deployment (`https://twiggy-genie-ai-engineer.onrender.com`) runs on Render's free tier, so it spins down after 15 minutes of inactivity and takes ~30s to wake on the first request.
 - **SQLite Concurrency:** Uses SQLite WAL + `BEGIN IMMEDIATE` for atomic single-node transactions; multi-replica production would migrate `db_session` to PostgreSQL.
 - **Voice Input:** Relies on the browser Web Speech API (`SpeechRecognition`), which gracefully disables the mic button in unsupported browsers.
