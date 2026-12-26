@@ -328,20 +328,41 @@ async function bootstrapUser() {
 
 // --- Explore Restaurants & Menus ---
 
-function restaurantImageFor(r) {
-  const c = (r.cuisine || "").toLowerCase();
-  if (c.includes("south")) return "/static/images/interior_south_indian.jpg";
-  if (c.includes("chinese")) return "/static/images/interior_asian.jpg";
-  if (c.includes("dessert")) return "/static/images/dish_dessert.jpg";
-  if (c.includes("healthy")) return "/static/images/dish_healthy.jpg";
-  if (c.includes("seafood")) return "/static/images/dish_seafood.jpg";
-  if (c.includes("street")) return "/static/images/dish_street_food.jpg";
-  return "/static/images/interior_north_indian.jpg";
+function hashId(str) {
+  let h = 0;
+  const s = String(str || "");
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  }
+  return h;
 }
 
-function dishImageFor(name, vegType) {
+function restaurantImageFor(r) {
+  const c = (r.cuisine || "").toLowerCase();
+  const idx = hashId(r.id || r.name);
+  let pool;
+  if (c.includes("south")) {
+    pool = ["/static/images/interior_south_indian.jpg", "/static/images/dish_masala_dosa.jpg", "/static/images/dish_idli.jpg", "/static/images/interior_bistro.jpg"];
+  } else if (c.includes("chinese") || c.includes("asian")) {
+    pool = ["/static/images/interior_asian.jpg", "/static/images/dish_chinese.jpg", "/static/images/interior_bistro.jpg"];
+  } else if (c.includes("dessert") || c.includes("bakery")) {
+    pool = ["/static/images/dish_dessert.jpg", "/static/images/interior_bistro.jpg", "/static/images/hero_dining.jpg"];
+  } else if (c.includes("healthy") || c.includes("salad")) {
+    pool = ["/static/images/dish_healthy.jpg", "/static/images/dish_dal.jpg", "/static/images/interior_bistro.jpg"];
+  } else if (c.includes("seafood") || c.includes("coastal")) {
+    pool = ["/static/images/dish_seafood.jpg", "/static/images/interior_south_indian.jpg", "/static/images/interior_bistro.jpg"];
+  } else if (c.includes("street") || c.includes("chaat")) {
+    pool = ["/static/images/dish_street_food.jpg", "/static/images/dish_naan.jpg", "/static/images/interior_north_indian.jpg"];
+  } else {
+    pool = ["/static/images/interior_north_indian.jpg", "/static/images/interior_bistro.jpg", "/static/images/dish_thali.jpg", "/static/images/dish_paneer_curry.jpg", "/static/images/hero_dining.jpg"];
+  }
+  return pool[idx % pool.length];
+}
+
+function dishImageFor(name, vegType, dishId = "") {
   const n = (name || "").toLowerCase();
   const isVeg = vegType === "veg";
+  const idx = hashId(dishId || name);
   if (vegType === "egg" || n.includes("egg") || n.includes("omelette")) {
     return "/static/images/dish_egg.jpg";
   }
@@ -351,29 +372,47 @@ function dishImageFor(name, vegType) {
   if (n.includes("thali") || n.includes("meal") || n.includes("platter")) {
     return "/static/images/dish_thali.jpg";
   }
-  if (n.includes("dosa") || n.includes("idli") || n.includes("vada") || n.includes("uttapam")) {
+  if (n.includes("idli") || n.includes("vada") || n.includes("uttapam") || n.includes("upma") || n.includes("pongal")) {
+    return "/static/images/dish_idli.jpg";
+  }
+  if (n.includes("dosa")) {
     return "/static/images/dish_masala_dosa.jpg";
   }
   if (n.includes("prawn") || n.includes("fish") || n.includes("crab") || n.includes("seafood")) {
     return isVeg ? "/static/images/dish_paneer_tikka.jpg" : "/static/images/dish_seafood.jpg";
   }
-  if (n.includes("rasmalai") || n.includes("jamun") || n.includes("halwa") || n.includes("kheer") || n.includes("cake") || n.includes("dessert") || n.includes("ice")) {
+  if (n.includes("rasmalai") || n.includes("jamun") || n.includes("halwa") || n.includes("kheer") || n.includes("cake") || n.includes("dessert") || n.includes("ice") || n.includes("brownie") || n.includes("sweet")) {
     return "/static/images/dish_dessert.jpg";
   }
   if (n.includes("salad") || n.includes("quinoa") || n.includes("bowl") || n.includes("soup")) {
     return "/static/images/dish_healthy.jpg";
   }
-  if (n.includes("noodle") || n.includes("manchurian") || n.includes("fried rice") || n.includes("hakka")) {
+  if (n.includes("noodle") || n.includes("manchurian") || n.includes("fried rice") || n.includes("hakka") || n.includes("momos") || n.includes("chilli")) {
     return "/static/images/dish_chinese.jpg";
   }
-  if (n.includes("chaat") || n.includes("samosa") || n.includes("pav") || n.includes("tikki")) {
+  if (n.includes("chaat") || n.includes("samosa") || n.includes("pav") || n.includes("tikki") || n.includes("bhel") || n.includes("puri")) {
     return "/static/images/dish_street_food.jpg";
+  }
+  if (n.includes("dal") || n.includes("rajma") || n.includes("chole") || n.includes("chana") || n.includes("kadhi")) {
+    return "/static/images/dish_dal.jpg";
+  }
+  if (n.includes("naan") || n.includes("roti") || n.includes("paratha") || n.includes("kulcha") || n.includes("bhature")) {
+    return "/static/images/dish_naan.jpg";
+  }
+  if (n.includes("paneer")) {
+    return (n.includes("tikka") || n.includes("tandoor") || n.includes("grill"))
+      ? "/static/images/dish_paneer_tikka.jpg"
+      : "/static/images/dish_paneer_curry.jpg";
   }
   if (n.includes("tikka") || n.includes("tandoor") || n.includes("kebab")) {
     return isVeg ? "/static/images/dish_paneer_tikka.jpg" : "/static/images/dish_north_nonveg.jpg";
   }
-  if (isVeg) return "/static/images/dish_north_veg.jpg";
-  return "/static/images/dish_north_nonveg.jpg";
+  if (isVeg) {
+    const vegPool = ["/static/images/dish_north_veg.jpg", "/static/images/dish_paneer_curry.jpg", "/static/images/dish_dal.jpg", "/static/images/dish_naan.jpg", "/static/images/dish_thali.jpg"];
+    return vegPool[idx % vegPool.length];
+  }
+  const nonVegPool = ["/static/images/dish_north_nonveg.jpg", "/static/images/dish_chicken_curry.jpg", "/static/images/dish_nonveg_biryani.jpg"];
+  return nonVegPool[idx % nonVegPool.length];
 }
 
 async function loadRestaurants() {
@@ -473,10 +512,19 @@ window.openRestaurantMenu = async (restaurantId) => {
     $("menu-rest-name").textContent = r.name;
     $("menu-rest-meta").textContent = `${r.cuisine} • ${r.city} • ★ ${r.rating} • ${r.is_open ? "Open" : "Closed"} • Travel ~${r.travel_minutes}m`;
     currentMenuDishes = {};
-    $("menu-dishes-list").innerHTML = (data.dishes || []).map((d) => {
+    const seenDishKeys = new Set();
+    const uniqueDishes = [];
+    for (const d of (data.dishes || [])) {
       currentMenuDishes[d.id] = d;
+      const key = `${(d.name || "").trim().toLowerCase()}|${d.veg_type || ""}`;
+      if (!seenDishKeys.has(key)) {
+        seenDishKeys.add(key);
+        uniqueDishes.push(d);
+      }
+    }
+    $("menu-dishes-list").innerHTML = uniqueDishes.map((d) => {
       const safe = d.safe_for_user;
-      const imgUrl = dishImageFor(d.name, d.veg_type);
+      const imgUrl = dishImageFor(d.name, d.veg_type, d.id);
       const reason = !d.diet_ok
         ? `Incompatible with ${state.user?.diet} diet`
         : d.allergen_conflicts?.length
@@ -518,7 +566,7 @@ window.openDishDetail = (dishId) => {
   const d = currentMenuDishes[dishId];
   if (!d) return;
   $("dish-detail-name").textContent = d.name;
-  $("dish-detail-img").src = dishImageFor(d.name, d.veg_type);
+  $("dish-detail-img").src = dishImageFor(d.name, d.veg_type, d.id);
   $("dish-detail-img").alt = d.name;
   const allerg = d.allergens?.length ? d.allergens.join(", ") : "None";
   $("dish-detail-body").innerHTML = `
@@ -577,7 +625,7 @@ function renderCart(cart) {
   let html = `<div class="muted" style="margin-bottom:8px;">From <strong>${escapeHtml(cart.restaurant_name)}</strong> &bull; ETA ${Number(cart.eta_minutes)} min</div>`;
   for (const item of cart.items) {
     const safeDishId = escapeHtml(item.dish_id);
-    const thumb = dishImageFor(item.name, item.veg_type);
+    const thumb = dishImageFor(item.name, item.veg_type, item.dish_id || item.id);
     html += `
       <div class="cart-item">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
