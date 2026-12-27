@@ -34,7 +34,8 @@
 - [Bonus Features](#bonus-features)
 - [Project Structure](#project-structure)
 - [Deployment](#deployment)
-- [Contributing & License](#contributing--license)
+- [Contributing](#contributing)
+- [License](#license)
 
 ---
 
@@ -305,8 +306,12 @@ Twiggy-Genie-Ai-Engineer/
 
 ---
 
-## Contributing & License
+## Contributing
 
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Contributions, bug reports, and pull requests are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, test requirements, and submission guidelines before opening a pull request.
 
-This project is licensed under the [MIT License](LICENSE).
+---
+
+## License
+
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for full details.
