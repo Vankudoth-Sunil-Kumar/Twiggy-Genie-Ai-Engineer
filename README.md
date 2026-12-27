@@ -38,6 +38,18 @@
 - [License](#license)
 
 ---
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser UI / Voice] -->|SSE + REST| API[FastAPI App<br/>app/main.py]
+    EXT[External MCP Client<br/>Claude / Cursor / Inspector] -->|Streamable HTTP + Bearer| MCP[MCP Server /mcp<br/>app/mcp_server.py]
+    API -->|/api/chat/stream| AGENT[Genie AI Agent<br/>app/agent.py]
+    AGENT -->|MCPServer.call_tool| MCP
+    MCP -->|Per-user ContextVar| COM[Commerce & Guardrails<br/>app/commerce.py]
+    API --> COM
+    COM -->|BEGIN IMMEDIATE + WAL| DB[(SQLite DB<br/>app/db.py)]
+```
 
 ## Overview
 
@@ -66,19 +78,6 @@ Unlike prompt-only chatbots, all dietary rules (`veg`, `jain`, `eggetarian`, `no
 | ![Group Ordering](docs/design/screenshots/05-group-ordering.png) | ![MCP and Profile](docs/design/screenshots/06-mcp-and-profile.png) | ![Mobile Concierge](docs/design/screenshots/07-mobile-concierge.png) |
 
 ---
-
-## Architecture
-
-```mermaid
-flowchart LR
-    U[Browser UI / Voice] -->|SSE + REST| API[FastAPI App<br/>app/main.py]
-    EXT[External MCP Client<br/>Claude / Cursor / Inspector] -->|Streamable HTTP + Bearer| MCP[MCP Server /mcp<br/>app/mcp_server.py]
-    API -->|/api/chat/stream| AGENT[Genie AI Agent<br/>app/agent.py]
-    AGENT -->|MCPServer.call_tool| MCP
-    MCP -->|Per-user ContextVar| COM[Commerce & Guardrails<br/>app/commerce.py]
-    API --> COM
-    COM -->|BEGIN IMMEDIATE + WAL| DB[(SQLite DB<br/>app/db.py)]
-```
 
 - **Twiggy Commerce Backend (`app/commerce.py`, `app/db.py`)**: Seeds 120 restaurants and 3,000 dishes across 6 cities (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`), enforces dietary/allergen/budget rules, calculates distance-based delivery ETAs and fees, and manages atomic order placement.
 - **Twiggy MCP Server (`app/mcp_server.py`)**: Official MCP Python SDK (`mcp>=2.0.0`) mounted at `/mcp` using Streamable HTTP transport, protected by `BearerAuthMCPMiddleware`, with typed Pydantic input and output schemas for all 8 tools.
