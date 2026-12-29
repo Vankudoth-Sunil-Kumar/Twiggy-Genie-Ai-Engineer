@@ -276,7 +276,7 @@ Twiggy-Genie-Ai-Engineer/
 ├── data/twiggy_genie_v1/     # 120 restaurants, 3,000 dishes, 40 sample intents
 ├── docs/
 │   ├── api/                  # API & MCP reference
-│   ├── architecture/         # Setup & deployment guide
+│   ├── architecture/         
 │   ├── design/screenshots/   # Product screenshots
 │   ├── security/             # Security architecture & test report
 │   └── testing/              # Responsive layout report
